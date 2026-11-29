@@ -1,0 +1,68 @@
+{
+  "_note": "接口样例，仅用于联调与前端 mock。数值取自需求文档 3.9 的演示算例（文档自己构造的，不是真实赛果、不是 BIN 的真实价格）。",
+  "example": {
+    "stock": {
+      "code": "100001",
+      "name": "BIN",
+      "game": "lol",
+      "region": "LPL",
+      "team": "Bilibili Gaming",
+      "team_short": "BLG",
+      "position": "top",
+      "status": "normal",
+      "listed_on": "2026-01-14",
+      "total_supply": 10000,
+      "float_shares": 6000,
+      "mm_inventory": 4000,
+      "ipo_price": "100.00",
+      "tick_size": "0.01",
+      "max_order_qty": 500,
+      "position_cap": 900,
+      "limit_pct": 20,
+      "grade": ""
+    },
+    "state": {
+      "symbol": "100001",
+      "trading_day": "2026-11-29",
+      "session": "result",
+      "phase": "continuous",
+      "b": 105.1,
+      "rp": "102.52",
+      "limit_up": "123.02",
+      "limit_down": "82.02",
+      "prev_close": "100.00",
+      "last": "102.60",
+      "phase_ends_at": 1764411600000,
+      "resume_at": 0,
+      "low_info": false,
+      "ts": 1764408000000
+    },
+    "ticker": {
+      "symbol": "100001",
+      "last": "102.60",
+      "prev_close": "100.00",
+      "open": "102.52",
+      "high": "103.10",
+      "low": "102.30",
+      "volume": 180,
+      "turnover": "18468.00",
+      "trade_count": 12,
+      "best_bid": "102.21",
+      "best_ask": "102.83",
+      "change_pct": 0.08,
+      "turnover_rate": 0.03,
+      "ts": 1764408000000
+    },
+    "last_settlement": {
+      "match_id": "FIXTURE_BLG_TES",
+      "version": 1,
+      "opponent": "Top Esports",
+      "score": "2:1",
+      "p_series": 0.705,
+      "dps": 0.145,
+      "g": 0.051,
+      "b_before": 100.0,
+      "b_after": 105.1
+    }
+  }
+}

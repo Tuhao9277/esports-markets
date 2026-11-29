@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "fact_card.schema.json",
+  "title": "FactCard",
+  "description": "异动的事实卡片（文档 4.5 第一层）。只由规则引擎生成，不经过模型。叙述里出现的每个数字都必须能在这里找到；每个字段带来源与时间。",
+  "type": "object",
+  "required": ["symbol", "name", "kind", "trigger_at", "quote"],
+  "properties": {
+    "symbol": { "type": "string" },
+    "name": { "type": "string" },
+    "kind": { "enum": ["surge", "plunge", "volume", "limit_lock", "limit_break", "book_shift", "resume", "block_trade"] },
+    "trigger_at": { "type": "integer" },
+    "session": { "enum": ["main", "result"] },
+    "quote": {
+      "type": "object",
+      "properties": {
+        "last": { "type": "string" },
+        "rp": { "type": "string" },
+        "change_pct_window": { "type": "number", "description": "触发窗口内涨跌幅 %" },
+        "change_pct_vs_rp": { "type": "number" },
+        "window_seconds": { "type": "integer" },
+        "volume_window": { "type": "integer" },
+        "turnover_window": { "type": "string" },
+        "volume_multiple": { "type": "number" },
+        "source": { "const": "marketdata" },
+        "ts": { "type": "integer" }
+      }
+    },
+    "book": {
+      "type": "object",
+      "properties": {
+        "bid_qty_5": { "type": "integer" },
+        "ask_qty_5": { "type": "integer" },
+        "bid_qty_change_pct": { "type": "number" },
+        "ask_qty_change_pct": { "type": "number" },
+        "best_ask_qty": { "type": "integer" },
+        "source": { "const": "engine" },
+        "ts": { "type": "integer" }
+      }
+    },
+    "settlement": {
+      "type": ["object", "null"],
+      "description": "最近一次已发布的结算（来自 EventRP 的 settlement 摘要）",
+      "properties": {
+        "match_id": { "type": "string" },
+        "opponent": { "type": "string" },
+        "score": { "type": "string" },
+        "dps": { "type": "number" },
+        "g": { "type": "number" },
+        "b_before": { "type": "number" },
+        "b_after": { "type": "number" },
+        "rp_before": { "type": "string" },
+        "rp_after": { "type": "string" },
+        "published_at": { "type": "integer" }
+      }
+    },
+    "schedule": {
+      "type": ["object", "null"],
+      "properties": {
+        "has_match_today": { "type": "boolean" },
+        "next_match_id": { "type": "string" },
+        "next_match_start": { "type": "integer" },
+        "p_series": { "type": "number" },
+        "halted": { "type": "boolean" }
+      }
+    },
+    "sector": {
+      "type": "array",
+      "description": "同队或同位置标的的同期涨跌",
+      "items": { "type": "object", "properties": { "symbol": { "type": "string" }, "name": { "type": "string" }, "relation": { "enum": ["team", "position"] }, "change_pct": { "type": "number" } } }
+    },
+    "mm": { "type": ["object", "null"], "properties": { "mode": { "type": "string" }, "inventory": { "type": "integer" } } },
+    "block_trade": { "type": ["object", "null"], "properties": { "qty": { "type": "integer" }, "price": { "type": "string" }, "pct_of_float": { "type": "number" } } }
+  }
+}

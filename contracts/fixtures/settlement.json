@@ -1,0 +1,138 @@
+{
+  "_note": "接口样例，仅用于联调与前端 mock。数值取自需求文档 3.9 的演示算例（文档自己构造的，不是真实赛果、不是 BIN 的真实价格）。",
+  "example": {
+    "match_id": "FIXTURE_BLG_TES",
+    "version": 1,
+    "player_code": "100001",
+    "params_version": "v1",
+    "status": "PUBLISHED",
+    "trading_day": "2026-11-29",
+    "rp_session": "result",
+    "league": "LPL",
+    "tier": "regular",
+    "L": 1.0,
+    "format": "BO3",
+    "team": "Bilibili Gaming",
+    "opponent": "Top Esports",
+    "score": "2:1",
+    "expectation": {
+      "elo_team": 1600,
+      "elo_opp": 1500,
+      "beta_A": 22,
+      "rank_term": -20,
+      "delta": 102,
+      "p_game": 0.643,
+      "p_series": 0.705,
+      "icf": 0.833,
+      "low_info": false
+    },
+    "opp_strength": {
+      "elo_opp": 1500,
+      "elo_league": 1500,
+      "O": 1.0
+    },
+    "games": [
+      {
+        "game_no": 1,
+        "result": "win",
+        "decider": false,
+        "omega": 1.0,
+        "R": 0.295,
+        "stats": {
+          "kills": 4,
+          "deaths": 2,
+          "assists": 8,
+          "kda": 6.0,
+          "kp": 0.68,
+          "dpm": 620,
+          "gpm": 480,
+          "vspm": null,
+          "csd15": null
+        },
+        "z": {
+          "kda": null,
+          "kp": null,
+          "dpm": null,
+          "gpm": null,
+          "vspm": null
+        },
+        "missing": [
+          "文档算例未给出各项 z 分数"
+        ],
+        "T": 0.906,
+        "mps": 0.57
+      },
+      {
+        "game_no": 2,
+        "result": "loss",
+        "decider": false,
+        "omega": 1.0,
+        "R": -0.705,
+        "stats": {
+          "kills": 2,
+          "deaths": 5,
+          "assists": 3,
+          "kda": 1.0,
+          "kp": 0.45,
+          "dpm": 480,
+          "gpm": 410,
+          "vspm": null,
+          "csd15": null
+        },
+        "z": {
+          "kda": null,
+          "kp": null,
+          "dpm": null,
+          "gpm": null,
+          "vspm": null
+        },
+        "missing": [
+          "文档算例未给出各项 z 分数"
+        ],
+        "T": -0.805,
+        "mps": -0.75
+      },
+      {
+        "game_no": 3,
+        "result": "win",
+        "decider": true,
+        "omega": 1.2,
+        "R": 0.295,
+        "stats": {
+          "kills": 7,
+          "deaths": 1,
+          "assists": 6,
+          "kda": 13.0,
+          "kp": 0.75,
+          "dpm": 810,
+          "gpm": 520,
+          "vspm": null,
+          "csd15": null
+        },
+        "z": {
+          "kda": null,
+          "kp": null,
+          "dpm": null,
+          "gpm": null,
+          "vspm": null
+        },
+        "missing": [
+          "文档算例未给出各项 z 分数"
+        ],
+        "T": 1.973,
+        "mps": 1.05
+      }
+    ],
+    "S": 0.338,
+    "dps_raw": 0.281,
+    "n_eff": 3.2,
+    "dps": 0.145,
+    "g": 0.051,
+    "mean_reversion": 0.0,
+    "b_before": 100.0,
+    "b_after": 105.1,
+    "p_close": 100.0,
+    "rp_next": 102.52,
+    "published_at": 1764408000000
+  }
+}

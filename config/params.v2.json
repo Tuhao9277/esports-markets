@@ -1,0 +1,67 @@
+{
+  "version": "v2",
+  "note": "在 v1 的日结系数上登记 2026-11-29 确认的上市规则。日结公式数字与 params.v1.json 相同，不得用本文件回写 v1。含金量涨跌不在这里，见 event_tiers.json 的 price_shocks。上市日见 symbols.json 的 listing_baseline（选手出道日，价 100）。",
+  "based_on": "v1",
+  "listing": {
+    "baseline": "debut_day",
+    "debut_price": 100.0,
+    "through": "2026-11-29",
+    "exchange_uses": "sequence_end_b_and_rp"
+  },
+  "price_shocks_config": "event_tiers.json#price_shocks",
+  "scoring": {
+    "alpha": 0.55,
+    "tech_weights": { "kda": 0.30, "kp": 0.15, "dpm": 0.20, "gpm": 0.15, "vspm": 0.20 },
+    "z_clip": 3.0,
+    "game_weight": { "normal": 1.0, "decider": 1.2 },
+    "k0": 3.0,
+    "theta": 0.6,
+    "dps_clip": 1.0
+  },
+  "expectation": {
+    "beta": 0.35,
+    "gamma": 8.0,
+    "position_weights": { "top": 0.20, "jungle": 0.20, "mid": 0.22, "bot": 0.22, "support": 0.16 },
+    "elo_scale": 400.0,
+    "lopsided_high": 0.85,
+    "lopsided_low": 0.15
+  },
+  "value": {
+    "l_max": 0.20,
+    "kappa": 1.8,
+    "rho": 0.5,
+    "rho_worlds": 0.5,
+    "eta": 0.005,
+    "b_ref": 100.0,
+    "ipo_price": 100.0
+  },
+  "event_tier_weight": {
+    "worlds": 1.60,
+    "msi": 1.45,
+    "playoffs": 1.30,
+    "regular": 1.00,
+    "cup": 0.75,
+    "secondary": 0.60,
+    "showmatch": 0.30,
+    "scrim": 0.0
+  },
+  "zscore_distribution": {
+    "window_days": 90,
+    "min_samples": 30,
+    "fallback_all_positions_confidence": 0.8
+  },
+  "assumptions": {
+    "elo_initial": 1500.0,
+    "elo_k_per_game": 24.0,
+    "player_rating": "percentile_0_100_of_rolling_90d_mean_T_same_position",
+    "player_rating_min_games": 5,
+    "player_rating_default": 50.0,
+    "rank_sign": "better_rank_is_positive",
+    "rank_scope": "league_stage_only",
+    "dps_raw_combine": "S*L*ICF*O per series, averaged by n_eff across series of the same day",
+    "n_eff_scope": "per_day",
+    "mean_reversion": "applied_once_per_calendar_day",
+    "first_stand_tier": "msi",
+    "third_party_international_tier": "cup"
+  }
+}

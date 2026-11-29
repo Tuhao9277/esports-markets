@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "match.schema.json",
+  "title": "MatchRecord",
+  "description": "一场系列赛（表 matches + match_games）。文件形态：clean/matches.csv 与 clean/games.csv。",
+  "type": "object",
+  "required": ["match_id", "tournament", "tier", "format", "team_a", "team_b", "status"],
+  "properties": {
+    "match_id": { "type": "string" },
+    "tournament": { "type": "string" },
+    "league": { "type": "string" },
+    "region": { "type": "string" },
+    "tier": { "enum": ["worlds", "msi", "playoffs", "regular", "cup", "secondary", "showmatch"] },
+    "format": { "enum": ["BO1", "BO3", "BO5"] },
+    "start_time_utc": { "type": "string" },
+    "end_time_utc": { "type": ["string", "null"] },
+    "status": { "enum": ["scheduled", "delayed", "live", "finished", "canceled"] },
+    "team_a": { "type": "string" },
+    "team_b": { "type": "string" },
+    "score_a": { "type": "integer" },
+    "score_b": { "type": "integer" },
+    "winner": { "type": ["string", "null"] },
+    "games": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "game_id": { "type": "string" },
+          "game_no": { "type": "integer" },
+          "datetime_utc": { "type": "string" },
+          "winner": { "type": "string" },
+          "duration_min": { "type": "number" },
+          "team_a_kills": { "type": "integer" },
+          "team_b_kills": { "type": "integer" },
+          "patch": { "type": "string" }
+        }
+      }
+    },
+    "source": { "type": "string" },
+    "fetched_at": { "type": "string" }
+  }
+}

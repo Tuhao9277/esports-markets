@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "value_day.schema.json",
+  "title": "ValueDay",
+  "description": "历史回填：一个标的一个交易日的 B / RP / 模型价格。模型价格假设每个盘段都以该盘段 RP 成交（零噪声），不是成交行情，simulated 恒为 true，界面必须标注“模拟数据”（文档第 11 章）。marketdata 把它导入为 1d K 线。",
+  "type": "object",
+  "required": ["code", "trading_day", "b_open", "b_close", "rp_main", "open", "high", "low", "close", "simulated"],
+  "properties": {
+    "code": { "type": "string" },
+    "trading_day": { "type": "string" },
+    "b_open": { "type": "number", "description": "当日开盘前的 B" },
+    "b_close": { "type": "number", "description": "当日全部结算与均值回归之后的 B" },
+    "g": { "type": "number", "description": "当日基本面增长率，无比赛为 0" },
+    "mean_reversion": { "type": "number" },
+    "rp_main": { "type": "number" },
+    "rp_result": { "type": ["number", "null"], "description": "有赛果盘时的新 RP" },
+    "open": { "type": "number" },
+    "high": { "type": "number" },
+    "low": { "type": "number" },
+    "close": { "type": "number" },
+    "match_ids": { "type": "array", "items": { "type": "string" } },
+    "simulated": { "const": true }
+  }
+}

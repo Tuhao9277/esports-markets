@@ -1,0 +1,148 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "settlement.schema.json",
+  "title": "SettlementRecord",
+  "description": "一名选手一场系列赛的结算记录，含逐步可复算的全部中间量（文档 3.2–3.7、7.1 结算披露）。幂等键 match_id + version + player_code。公式实现见 settlement/esm_settlement/formulas.py。",
+  "type": "object",
+  "required": ["match_id", "version", "player_code", "params_version", "status", "trading_day", "tier", "format", "expectation", "games", "S", "dps_raw", "n_eff", "dps", "g", "b_before", "b_after"],
+  "properties": {
+    "match_id": { "type": "string", "description": "数据源的系列赛主键（Leaguepedia MatchId）" },
+    "version": { "type": "integer", "minimum": 1, "description": "官方更正数据后递增；全部版本保留" },
+    "player_code": { "type": "string", "pattern": "^[0-9]{6}$" },
+    "params_version": { "type": "string", "description": "config/params.vN.json 的 version" },
+    "status": { "enum": ["PREHEAT", "FINALIZING", "VALIDATED", "PUBLISHED", "DELAYED"] },
+    "trading_day": { "type": "string", "description": "系列赛结束时刻所在的交易日（Asia/Shanghai）" },
+    "rp_session": { "enum": ["main", "result"], "description": "新 RP 生效的盘段" },
+    "league": { "type": "string" },
+    "tournament": { "type": "string" },
+    "tier": { "enum": ["worlds", "msi", "playoffs", "regular", "cup", "secondary", "showmatch"] },
+    "L": { "type": "number", "description": "赛事等级系数" },
+    "format": { "enum": ["BO1", "BO3", "BO5"] },
+    "team": { "type": "string" },
+    "opponent": { "type": "string" },
+    "score": { "type": "string", "description": "本队:对手，如 3:1" },
+    "start_time": { "type": "integer", "description": "首局开始，Unix 毫秒" },
+    "end_time": { "type": "integer", "description": "末局结束，Unix 毫秒" },
+    "expectation": {
+      "type": "object",
+      "description": "赛前预期，只用赛前已知数据（文档 3.2、3.3）",
+      "required": ["elo_team", "elo_opp", "delta", "p_game", "p_series", "icf"],
+      "properties": {
+        "elo_team": { "type": "number" },
+        "elo_opp": { "type": "number" },
+        "lineup": {
+          "type": "array",
+          "description": "五个位置的对位评分",
+          "items": {
+            "type": "object",
+            "properties": {
+              "position": { "enum": ["top", "jungle", "mid", "bot", "support"] },
+              "weight": { "type": "number" },
+              "self_player": { "type": "string" },
+              "self_rating": { "type": "number" },
+              "opp_player": { "type": "string" },
+              "opp_rating": { "type": "number" }
+            }
+          }
+        },
+        "A": { "type": "number", "description": "Σ w_pos (P_self − P_opp)" },
+        "beta_A": { "type": "number" },
+        "rank_self": { "type": ["number", "null"] },
+        "rank_opp": { "type": ["number", "null"] },
+        "rank_term": { "type": "number", "description": "γ × 排名差，优势方为正；无积分榜时为 0" },
+        "delta": { "type": "number" },
+        "p_game": { "type": "number" },
+        "p_series": { "type": "number" },
+        "icf": { "type": "number", "description": "4p(1−p)，p 取 p_series" },
+        "low_info": { "type": "boolean", "description": "p_series ≥ 0.85 或 ≤ 0.15" }
+      }
+    },
+    "opp_strength": {
+      "type": "object",
+      "properties": {
+        "elo_opp": { "type": "number" },
+        "elo_league": { "type": "number", "description": "本赛事参赛队 Elo 均值" },
+        "O": { "type": "number" }
+      }
+    },
+    "games": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["game_no", "result", "R", "stats", "z", "T", "mps", "omega"],
+        "properties": {
+          "game_id": { "type": "string" },
+          "game_no": { "type": "integer" },
+          "result": { "enum": ["win", "loss"] },
+          "decider": { "type": "boolean" },
+          "omega": { "type": "number", "description": "局权重 1.0 / 决胜局 1.2" },
+          "R": { "type": "number", "description": "意外度：胜 1−p_series，负 −p_series" },
+          "champion": { "type": "string" },
+          "duration_min": { "type": "number" },
+          "stats": {
+            "type": "object",
+            "description": "原始值。缺失的指标为 null，其权重按比例分给其余指标并在 missing 里列出",
+            "properties": {
+              "kills": { "type": "integer" },
+              "deaths": { "type": "integer" },
+              "assists": { "type": "integer" },
+              "kda": { "type": "number" },
+              "kp": { "type": ["number", "null"] },
+              "dpm": { "type": ["number", "null"] },
+              "gpm": { "type": ["number", "null"] },
+              "vspm": { "type": ["number", "null"] },
+              "csd15": { "type": ["number", "null"] }
+            }
+          },
+          "z": {
+            "type": "object",
+            "description": "位置内 z 分数（已截断到 ±3）",
+            "additionalProperties": { "type": ["number", "null"] }
+          },
+          "distribution": {
+            "type": "object",
+            "description": "z 分数所用分布的口径",
+            "properties": {
+              "source": { "enum": ["position_tier_90d", "position_prev_season", "all_positions"] },
+              "n": { "type": "integer" },
+              "confidence": { "type": "number", "description": "all_positions 时为 0.8，否则 1.0" },
+              "mean": { "type": "object", "additionalProperties": { "type": "number" } },
+              "std": { "type": "object", "additionalProperties": { "type": "number" } }
+            }
+          },
+          "missing": { "type": "array", "items": { "type": "string" } },
+          "T": { "type": "number", "description": "技术项 Σ w_j z_j × confidence" },
+          "mps": { "type": "number", "description": "α R + (1−α) T" }
+        }
+      }
+    },
+    "S": { "type": "number", "description": "系列赛分，按 ω 加权平均" },
+    "dps_raw": { "type": "number", "description": "S × L × ICF × O" },
+    "n_eff": { "type": "number", "description": "Σ ω" },
+    "dps": { "type": "number", "description": "clip(dps_raw × n_eff/(n_eff+k0), −1, 1)" },
+    "g": { "type": "number", "description": "L_max × tanh(κ × dps)" },
+    "mean_reversion": { "type": "number", "description": "−η ln(B/B_ref)，当日已计入的回归项" },
+    "b_before": { "type": "number" },
+    "b_after": { "type": "number" },
+    "p_close": { "type": ["number", "null"], "description": "上一盘段收盘价 P" },
+    "rp_next": { "type": ["number", "null"], "description": "B_after^(1−ρ) × P^ρ，四舍五入到 0.01" },
+    "data_source": {
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "url": { "type": "string" },
+        "license": { "type": "string" },
+        "fetched_at": { "type": "string", "description": "ISO 8601 UTC" }
+      }
+    },
+    "validation": {
+      "type": "object",
+      "description": "文档 8.6 校验规则的结果",
+      "properties": {
+        "passed": { "type": "boolean" },
+        "checks": { "type": "array", "items": { "type": "object", "properties": { "name": { "type": "string" }, "ok": { "type": "boolean" }, "detail": { "type": "string" } } } }
+      }
+    },
+    "published_at": { "type": ["integer", "null"] }
+  }
+}

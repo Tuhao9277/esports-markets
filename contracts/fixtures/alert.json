@@ -1,0 +1,45 @@
+{
+  "_note": "接口样例，仅用于联调与前端 mock。数值取自需求文档 3.9 的演示算例（文档自己构造的，不是真实赛果、不是 BIN 的真实价格）。",
+  "example": {
+    "id": "301",
+    "symbol": "100001",
+    "kind": "resume",
+    "trigger_at": 1764408000000,
+    "facts": {
+      "symbol": "100001",
+      "name": "BIN",
+      "kind": "resume",
+      "trigger_at": 1764408000000,
+      "session": "result",
+      "quote": {
+        "last": "102.52",
+        "rp": "102.52",
+        "change_pct_vs_rp": 0.0,
+        "source": "marketdata",
+        "ts": 1764408000000
+      },
+      "settlement": {
+        "match_id": "FIXTURE_BLG_TES",
+        "dps": 0.145,
+        "g": 0.051,
+        "b_before": 100.0,
+        "b_after": 105.1,
+        "rp_before": "100.00",
+        "rp_after": "102.52",
+        "published_at": 1764408000000
+      }
+    },
+    "causes": [
+      {
+        "id": "c1",
+        "kind": "settlement",
+        "phrase": "赛后结算 DPS=0.145，B 上调至 105.10",
+        "confidence": 0.9,
+        "source_ref": "settlement:FIXTURE_BLG_TES:1"
+      }
+    ],
+    "narrative": "20:12 100001 BIN 赛果盘开盘。主因：赛后结算 DPS=0.145，B 上调至 105.10；辅因：暂无。可能为赛果兑现主导。",
+    "narrative_source": "template",
+    "confidence": "high"
+  }
+}
