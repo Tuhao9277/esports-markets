@@ -66,3 +66,8 @@
 | N_performance_collapse_medium | −0.05 |
 | N_loss_streak_3 | −0.04 |
 | N_performance_collapse_light | −0.03 |
+
+## 2026-11-29 #5（向后兼容）
+
+- `cmd/exchange` 新增 `-now`（RFC3339）：用 `clock.Simulated` 把交易所时钟锚到该时刻后随墙钟推进，便于盘外联调连续竞价。
+- `internal/app.Build` 把已创建的 marketdata 赋给 `Deps.Data`（原先为 nil，社区等读行情的模块拿不到 ticker）。

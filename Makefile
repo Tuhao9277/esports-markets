@@ -1,4 +1,4 @@
-.PHONY: test build run web settlement-test
+.PHONY: test build run web settlement-test docker-exchange docker-up docker-up-web
 
 test: settlement-test
 	cd exchange && GOTOOLCHAIN=local go vet ./pkg/... ./internal/... ./cmd/... && GOTOOLCHAIN=local go test ./...
@@ -14,3 +14,12 @@ run: build
 
 web:
 	cd web && npm install && npm run build
+
+docker-exchange:
+	docker build -f exchange/Dockerfile -t esm-exchange:local .
+
+docker-up:
+	docker compose up --build exchange
+
+docker-up-web:
+	docker compose --profile web up --build
