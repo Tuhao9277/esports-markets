@@ -1,0 +1,22 @@
+{
+  "_note": "接口样例，仅用于联调与前端 mock。数值取自需求文档 3.9 的演示算例（文档自己构造的，不是真实赛果、不是 BIN 的真实价格）。",
+  "example": {
+    "ch": "trade:100001",
+    "type": "update",
+    "seq": 1287,
+    "ts": 1764408000000,
+    "data": {
+      "id": "5012",
+      "symbol": "100001",
+      "price": "102.60",
+      "qty": 10,
+      "taker_side": "buy",
+      "kind": "continuous",
+      "trading_day": "2026-11-29",
+      "session": "result",
+      "ts": 1764408000000,
+      "buy_order_id": "90211",
+      "sell_order_id": "90105"
+    }
+  }
+}

@@ -1,0 +1,103 @@
+{
+  "version": "m1",
+  "note": "交易规则（文档 2.1、2.4、4.1–4.4、5.3–5.5、8.7）。价格/金额为十进制字符串，时间为 Asia/Shanghai。",
+  "timezone": "Asia/Shanghai",
+  "trading_days": "every_day",
+  "sessions": {
+    "open_auction": ["09:15", "09:25"],
+    "continuous_am": ["09:30", "11:30"],
+    "continuous_pm": ["13:00", "14:57"],
+    "close_auction": ["14:57", "15:00"],
+    "result_session_close": "23:00",
+    "auction_no_cancel_last_seconds": 60,
+    "pre_match_halt_minutes": 60,
+    "lopsided_pre_match_halt_minutes": 180,
+    "settlement_deadline_minutes": 5,
+    "post_match_resume_minutes": 10,
+    "player_event_halt_minutes": 30,
+    "periodic_auction_minutes_grade_c": 30
+  },
+  "price_limits_pct": { "normal": 20, "new": 35, "st": 10, "new_days": 5 },
+  "breakers": [
+    { "pct": 7, "action": "cooling_auction", "seconds": 60 },
+    { "pct": 12, "action": "halt", "seconds": 300 },
+    { "pct": 20, "action": "halt_session" }
+  ],
+  "abnormal_turnover": { "window_seconds": 300, "pct_of_float_cap": 15 },
+  "orders": {
+    "tick_size": "0.01",
+    "lot_size": 1,
+    "max_order_qty": 500,
+    "max_order_qty_grade_b": 300,
+    "position_cap": 900,
+    "rate_limit_per_second": 10,
+    "market_order_max_levels": 5
+  },
+  "fees": {
+    "taker_and_maker_rate_ppm": 500,
+    "min_fee": "0.01",
+    "maker_rebate_ppm": 200,
+    "maker_rebate_daily_cap": "50.00"
+  },
+  "stock_defaults": {
+    "total_supply": 10000,
+    "float_shares": 6000,
+    "mm_inventory": 4000,
+    "strategic_reserve": 4000,
+    "ipo_price": "100.00"
+  },
+  "accounts": {
+    "registration_grant": "100000.00",
+    "mm_initial_cash": "10000000.00"
+  },
+  "market_maker": {
+    "mid_weight_rp": 0.7,
+    "mid_weight_last": 0.3,
+    "gamma": { "A": 0.2, "B": 0.3, "C": 0.5, "default": 0.3 },
+    "sigma_window_days": 20,
+    "sigma_floor": 0.02,
+    "sigma_cap": 0.25,
+    "sigma_resume_multiplier": 1.5,
+    "kappa_window_minutes": 60,
+    "target_inventory_pct_of_float": 50,
+    "inventory_limit_pct_of_float": 8,
+    "warn_ratio": 0.8,
+    "min_quote_qty": 20,
+    "min_quote_qty_new": 50,
+    "min_quote_lifetime_seconds": 30,
+    "max_spread_pct": { "A": 1.5, "B": 3.0, "C": 5.0 },
+    "no_add_before_halt_seconds": 300,
+    "neutralize_before_close_minutes": 30,
+    "reserve_topup": {
+      "trigger_net_sold_pct_of_float": 5,
+      "trigger_minutes": 10,
+      "qty_per_transfer": 300,
+      "daily_cap_pct_of_float": 10
+    }
+  },
+  "liquidity": {
+    "grade_lookback_days": 5,
+    "grade_a_percentile": 80,
+    "grade_b_percentile": 40,
+    "lq_weights": { "turnover": 0.35, "depth": 0.25, "spread": 0.20, "trades": 0.20 },
+    "act_weights": { "traders": 0.40, "order_accounts": 0.30, "community": 0.30 },
+    "depth_band_pct": 2,
+    "spread_ref_pct": 3
+  },
+  "alerts": {
+    "surge_window_seconds": 180,
+    "surge_pct": 3,
+    "surge_pct_after_resume": 2,
+    "resume_window_seconds": 300,
+    "volume_window_seconds": 300,
+    "volume_multiple": 5,
+    "limit_hold_seconds": 30,
+    "limit_break_pct": 1,
+    "book_shift_window_seconds": 60,
+    "book_shift_pct": 50,
+    "block_trade_pct_of_float": 2,
+    "per_symbol_cooldown_seconds": 600,
+    "retention_days": 7,
+    "banned_words": ["利好", "利空", "必然", "确认", "内幕"]
+  }
+}

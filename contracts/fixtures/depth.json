@@ -1,0 +1,39 @@
+{
+  "_note": "接口样例，仅用于联调与前端 mock。数值取自需求文档 3.9 的演示算例（文档自己构造的，不是真实赛果、不是 BIN 的真实价格）。",
+  "example": {
+    "symbol": "100001",
+    "seq": 1287,
+    "ts": 1764408000000,
+    "bids": [
+      {
+        "price": "102.21",
+        "qty": 20,
+        "orders": 1
+      },
+      {
+        "price": "102.00",
+        "qty": 35,
+        "orders": 2
+      },
+      {
+        "price": "101.50",
+        "qty": 10,
+        "orders": 1
+      }
+    ],
+    "asks": [
+      {
+        "price": "102.83",
+        "qty": 20,
+        "orders": 1
+      },
+      {
+        "price": "103.00",
+        "qty": 50,
+        "orders": 1
+      }
+    ],
+    "indicative_price": "0.00",
+    "indicative_qty": 0
+  }
+}

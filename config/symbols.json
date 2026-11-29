@@ -1,0 +1,20 @@
+{
+  "note": "已上市标的。新增选手只加一条记录；code 一经分配永不复用（文档 2.2）。source_ids 把标的映射到各数据源里的选手主键。listing_baseline 是选手出道日（数据源记载的首场比赛，交易日按 Asia/Shanghai），当天基准价 100。不再使用 2026-01-14。",
+  "symbols": [
+    {
+      "code": "100001",
+      "name": "BIN",
+      "game": "lol",
+      "region": "LPL",
+      "position": "top",
+      "team": "Bilibili Gaming",
+      "team_short": "BLG",
+      "status": "normal",
+      "listing_baseline": "2019-02-25",
+      "listing_baseline_source": "Leaguepedia ScoreboardPlayers：Bin (Chen Ze-Bin) 最早一局 LDL/2019 Season/Spring Season_Week 1_1_1，UTC 2019-02-25 03:54:00，北京时间同日 11:54。见 data/bin/clean/player_game_stats.csv 首行，以及 validation_report.json 的 listed_first_game_utc。",
+      "source_ids": {
+        "leaguepedia_link": "Bin (Chen Ze-Bin)"
+      }
+    }
+  ]
+}

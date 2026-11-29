@@ -1,0 +1,87 @@
+openapi: 3.0.3
+info:
+  title: esports-markets data & settlement API
+  version: 0.1.0
+  description: |
+    结算服务（Python，:8090）的只读接口。网关把 `/api/v1/data/*` 反向代理到这里的 `/data/v1/*`，
+    前端只访问网关。赛果页与行情页同源：比赛、选手数据、结算明细全部以这里为准（文档 7.1）。
+
+    每条数据带来源与抓取时间；Leaguepedia 数据按 CC-BY-SA 注明出处。
+    JSON 结构见 schemas/*.schema.json。
+servers:
+  - url: http://localhost:8090
+paths:
+  /data/v1/players/{code}:
+    get:
+      summary: 选手档案（ID、战队、位置、数据源主键）
+      parameters: [{ name: code, in: path, required: true, schema: { type: string } }]
+      responses:
+        "200": { description: ok }
+  /data/v1/players/{code}/games:
+    get:
+      summary: 逐局数据（player_game_stats，含校验状态）
+      parameters:
+        - { name: code, in: path, required: true, schema: { type: string } }
+        - { name: from, in: query, schema: { type: string, description: YYYY-MM-DD } }
+        - { name: to, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, default: 100 } }
+      responses:
+        "200":
+          description: "{items: PlayerGameStats[]}，见 schemas/player_game_stats.schema.json"
+  /data/v1/players/{code}/season-stats:
+    get:
+      summary: 赛季汇总（场次、胜率、KDA、KP、DPM、GPM、VSPM 均值）
+      parameters:
+        - { name: code, in: path, required: true, schema: { type: string } }
+        - { name: season, in: query, schema: { type: string } }
+      responses:
+        "200": { description: ok }
+  /data/v1/matches:
+    get:
+      summary: 赛程与赛果
+      parameters:
+        - { name: from, in: query, schema: { type: string } }
+        - { name: to, in: query, schema: { type: string } }
+        - { name: player_code, in: query, schema: { type: string } }
+        - { name: team, in: query, schema: { type: string } }
+        - { name: status, in: query, schema: { type: string, enum: [scheduled, delayed, live, finished, canceled] } }
+      responses:
+        "200":
+          description: "{items: MatchRecord[]}，见 schemas/match.schema.json"
+  /data/v1/matches/{match_id}:
+    get:
+      summary: 一场比赛：逐局比分、双方阵容、赛前预期
+      parameters: [{ name: match_id, in: path, required: true, schema: { type: string } }]
+      responses:
+        "200": { description: ok }
+  /data/v1/settlements:
+    get:
+      summary: 结算列表（新→旧）
+      parameters:
+        - { name: player_code, in: query, required: true, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, default: 50 } }
+      responses:
+        "200":
+          description: "{items: SettlementRecord[]}（不含 games 明细）"
+  /data/v1/settlements/{match_id}/{player_code}:
+    get:
+      summary: 结算披露：逐步可复算的完整明细
+      parameters:
+        - { name: match_id, in: path, required: true, schema: { type: string } }
+        - { name: player_code, in: path, required: true, schema: { type: string } }
+        - { name: version, in: query, schema: { type: integer }, description: 默认最新版本 }
+      responses:
+        "200":
+          description: SettlementRecord，见 schemas/settlement.schema.json
+  /data/v1/value-history/{code}:
+    get:
+      summary: 每日 B / RP / 模型价格序列（历史回填，全部标 simulated=true）
+      parameters: [{ name: code, in: path, required: true, schema: { type: string } }]
+      responses:
+        "200":
+          description: "{items: ValueDay[]}，见 schemas/value_day.schema.json"
+  /data/v1/sources:
+    get:
+      summary: 数据来源、抓取时间、延迟与校验统计（数据监控）
+      responses:
+        "200": { description: ok }

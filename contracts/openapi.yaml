@@ -1,0 +1,886 @@
+openapi: 3.0.3
+info:
+  title: esports-markets public API
+  version: 0.1.0
+  description: |
+    对外 REST 接口（网关 :8080）。Go 侧类型见 exchange/pkg/types，TS 侧见 web/src/api/types.ts，三处必须一致。
+
+    通用约定
+    - 价格与金额：十进制字符串，恰好两位小数，如 "102.52"（撮合内部是整数分）。数量：整数股。
+    - 时间：Unix 毫秒整数。交易日：YYYY-MM-DD（Asia/Shanghai）。
+    - 订单号、成交号：字符串形式的无符号整数。
+    - 鉴权：`Authorization: Bearer <token>`。标 public 的接口不需要。
+    - 错误：HTTP 4xx/5xx + `{"error":{"code":"...","message":"..."}}`。下单被风控拒绝不是 HTTP 错误，返回 200 且 `status=rejected`。
+    - 文案禁用“投资/理财/收益/买入即赚”等金融化表述（文档第 9 章）。
+
+    负责模块：gateway（鉴权、交易、账户、标的）、marketdata（行情）、alerts、social、liquidity、admin；
+    `/api/v1/data/*` 由网关反向代理到结算服务，定义在 data-api.yaml。
+servers:
+  - url: http://localhost:8080
+tags:
+  - { name: auth, description: gateway }
+  - { name: symbols, description: gateway }
+  - { name: market, description: marketdata }
+  - { name: trading, description: gateway }
+  - { name: account, description: gateway }
+  - { name: alerts, description: alerts }
+  - { name: liquidity, description: liquidity }
+  - { name: social, description: social }
+  - { name: boards, description: social }
+  - { name: admin, description: admin }
+paths:
+  /api/v1/auth/register:
+    post:
+      tags: [auth]
+      summary: 注册并领取初始积分（演示鉴权；实名与年龄校验见待决问题）
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nickname]
+              properties:
+                nickname: { type: string, minLength: 2, maxLength: 20 }
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  token: { type: string }
+                  account: { $ref: "#/components/schemas/Account" }
+  /api/v1/auth/login:
+    post:
+      tags: [auth]
+      summary: 用昵称换取 token（演示鉴权）
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nickname]
+              properties:
+                nickname: { type: string }
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  token: { type: string }
+                  account: { $ref: "#/components/schemas/Account" }
+
+  /api/v1/symbols:
+    get:
+      tags: [symbols]
+      summary: 标的列表（含实时状态与行情摘要）
+      security: []
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/SymbolView" }
+  /api/v1/symbols/{code}:
+    get:
+      tags: [symbols]
+      summary: 标的详情
+      security: []
+      parameters: [{ $ref: "#/components/parameters/code" }]
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SymbolView" }
+  /api/v1/symbols/{code}/halts:
+    get:
+      tags: [symbols]
+      summary: 停牌记录
+      security: []
+      parameters: [{ $ref: "#/components/parameters/code" }, { $ref: "#/components/parameters/limit" }]
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/HaltEvent" } }
+  /api/v1/symbols/{code}/reference-prices:
+    get:
+      tags: [symbols]
+      summary: 已发布的 B / RP 历史（每盘段一条，含结算摘要）
+      security: []
+      parameters: [{ $ref: "#/components/parameters/code" }, { $ref: "#/components/parameters/limit" }]
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/ReferencePrice" } }
+
+  /api/v1/symbols/{code}/depth:
+    get:
+      tags: [market]
+      summary: 盘口（五档/十档）
+      security: []
+      parameters:
+        - { $ref: "#/components/parameters/code" }
+        - { name: levels, in: query, schema: { type: integer, enum: [5, 10], default: 5 } }
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DepthSnapshot" }
+  /api/v1/symbols/{code}/trades:
+    get:
+      tags: [market]
+      summary: 逐笔成交（新→旧）
+      security: []
+      parameters: [{ $ref: "#/components/parameters/code" }, { $ref: "#/components/parameters/limit" }]
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/Trade" } }
+  /api/v1/symbols/{code}/klines:
+    get:
+      tags: [market]
+      summary: K 线。回填的模型 K 线 simulated=true，界面必须标注“模拟数据”
+      security: []
+      parameters:
+        - { $ref: "#/components/parameters/code" }
+        - { name: interval, in: query, required: true, schema: { type: string, enum: [1m, 5m, 15m, 1h, 1d] } }
+        - { name: from, in: query, schema: { type: integer, format: int64 } }
+        - { name: to, in: query, schema: { type: integer, format: int64 } }
+        - { name: limit, in: query, schema: { type: integer, default: 500, maximum: 2000 } }
+      responses:
+        "200":
+          description: 按时间升序
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/Kline" } }
+  /api/v1/tickers:
+    get:
+      tags: [market]
+      summary: 全部标的行情摘要
+      security: []
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/Ticker" } }
+
+  /api/v1/orders:
+    post:
+      tags: [trading]
+      summary: 下单。同一账户重复的 cl_ord_id 返回原结果
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewOrderRequest" }
+      responses:
+        "200":
+          description: 已受理或被拒（看 status / reject_code）
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Order" }
+    get:
+      tags: [trading]
+      summary: 我的委托
+      parameters:
+        - { name: symbol, in: query, schema: { type: string } }
+        - { name: open, in: query, schema: { type: boolean }, description: 只看未完成 }
+        - { $ref: "#/components/parameters/limit" }
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/Order" } }
+  /api/v1/orders/preview:
+    post:
+      tags: [trading]
+      summary: 下单前预估成交均价与滑点（不落单）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewOrderRequest" }
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OrderPreview" }
+  /api/v1/orders/{id}:
+    get:
+      tags: [trading]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Order" }
+    delete:
+      tags: [trading]
+      summary: 撤单
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Order" }
+  /api/v1/fills:
+    get:
+      tags: [trading]
+      summary: 我的成交记录
+      parameters:
+        - { name: symbol, in: query, schema: { type: string } }
+        - { $ref: "#/components/parameters/limit" }
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/Fill" } }
+
+  /api/v1/account:
+    get:
+      tags: [account]
+      summary: 账户与资产
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AccountView" }
+  /api/v1/positions:
+    get:
+      tags: [account]
+      summary: 持仓（浮动盈亏按最新成交价，不用盘口中间价）
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/PositionView" } }
+  /api/v1/account/ledger:
+    get:
+      tags: [account]
+      summary: 资金与持仓流水
+      parameters: [{ $ref: "#/components/parameters/limit" }]
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/LedgerEntry" } }
+  /api/v1/account/equity-curve:
+    get:
+      tags: [account]
+      summary: 资产曲线（日终快照）
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        trading_day: { type: string }
+                        equity: { $ref: "#/components/schemas/Money" }
+
+  /api/v1/symbols/{code}/alerts:
+    get:
+      tags: [alerts]
+      summary: 异动记录（保留 7 天）
+      security: []
+      parameters: [{ $ref: "#/components/parameters/code" }, { $ref: "#/components/parameters/limit" }]
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/Alert" } }
+                  disclaimer: { type: string, example: 异动解读基于公开赛事数据与盘口统计，仅为可能原因，不构成交易建议。 }
+  /api/v1/alerts/{id}/report:
+    post:
+      tags: [alerts]
+      summary: 举报纠错
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: { type: string }
+      responses:
+        "200": { description: ok }
+
+  /api/v1/symbols/{code}/liquidity:
+    get:
+      tags: [liquidity]
+      summary: 流动性与活跃度指标（LQ、ACT、分级）
+      security: []
+      parameters: [{ $ref: "#/components/parameters/code" }]
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LiquidityView" }
+
+  /api/v1/symbols/{code}/posts:
+    get:
+      tags: [social]
+      security: []
+      parameters: [{ $ref: "#/components/parameters/code" }, { $ref: "#/components/parameters/limit" }, { name: before, in: query, schema: { type: string } }]
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/Post" } }
+    post:
+      tags: [social]
+      parameters: [{ $ref: "#/components/parameters/code" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [content]
+              properties:
+                content: { type: string, maxLength: 500 }
+                parent_id: { type: string }
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Post" }
+  /api/v1/posts/{id}/like:
+    post:
+      tags: [social]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses:
+        "200": { description: ok }
+    delete:
+      tags: [social]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses:
+        "200": { description: ok }
+  /api/v1/symbols/{code}/follow:
+    put:
+      tags: [social]
+      parameters: [{ $ref: "#/components/parameters/code" }]
+      responses:
+        "200": { description: ok }
+    delete:
+      tags: [social]
+      parameters: [{ $ref: "#/components/parameters/code" }]
+      responses:
+        "200": { description: ok }
+  /api/v1/watchlist:
+    get:
+      tags: [social]
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  codes: { type: array, items: { type: string } }
+  /api/v1/boards/{board}:
+    get:
+      tags: [boards]
+      summary: 榜单。pnl 榜按已实现收益排，浮盈不计
+      security: []
+      parameters:
+        - { name: board, in: path, required: true, schema: { type: string, enum: [gainers, losers, turnover, popularity, lq, pnl] } }
+        - { $ref: "#/components/parameters/limit" }
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  board: { type: string }
+                  as_of: { type: integer, format: int64 }
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        rank: { type: integer }
+                        code: { type: string, description: 标的榜 }
+                        name: { type: string }
+                        nickname: { type: string, description: 用户榜（pnl） }
+                        value: { type: string, description: 排序指标的展示值 }
+                        change_pct: { type: number }
+
+  /admin/v1/halts:
+    post:
+      tags: [admin]
+      summary: 手动停牌（全市场停牌需两人授权）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [scope, reason]
+              properties:
+                scope: { type: string, enum: [symbol, match, market] }
+                symbol: { type: string }
+                match_id: { type: string }
+                reason: { type: string }
+                detail: { type: string }
+                second_approver: { type: string }
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HaltEvent" }
+  /admin/v1/halts/{id}/resume:
+    post:
+      tags: [admin]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses:
+        "200": { description: ok }
+  /admin/v1/params:
+    get:
+      tags: [admin]
+      summary: 算法参数版本列表
+      responses:
+        "200": { description: ok }
+    post:
+      tags: [admin]
+      summary: 新建参数版本（记录操作人，旧版本不可改）
+      responses:
+        "200": { description: ok }
+  /admin/v1/accounts/{id}/restrict:
+    post:
+      tags: [admin]
+      summary: 账户限制/解除（留审计日志）
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses:
+        "200": { description: ok }
+  /admin/v1/restricted-list:
+    get:
+      tags: [admin]
+      summary: 利益冲突受限名单（不对外可见）
+      responses:
+        "200": { description: ok }
+    put:
+      tags: [admin]
+      responses:
+        "200": { description: ok }
+  /admin/v1/audit-log:
+    get:
+      tags: [admin]
+      responses:
+        "200": { description: ok }
+  /admin/v1/reconcile:
+    post:
+      tags: [admin]
+      summary: 触发账务对账
+      responses:
+        "200": { description: ok }
+
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer }
+  parameters:
+    code: { name: code, in: path, required: true, schema: { type: string, pattern: "^[0-9]{6}$" }, example: "100001" }
+    limit: { name: limit, in: query, schema: { type: integer, default: 50, maximum: 500 } }
+  schemas:
+    Money: { type: string, pattern: "^-?[0-9]+\\.[0-9]{2}$", example: "102.52" }
+    TS: { type: integer, format: int64, description: Unix 毫秒 }
+    Side: { type: string, enum: [buy, sell] }
+    OrderType: { type: string, enum: [limit, market] }
+    OrderStatus: { type: string, enum: [new, partially_filled, filled, canceled, rejected] }
+    Phase: { type: string, enum: [closed, auction, continuous, break, halted] }
+    SessionKind: { type: string, enum: [main, result] }
+    RejectCode:
+      type: string
+      enum: [unknown_symbol, not_trading, auction_limit_only, no_cancel_window, price_out_of_band, invalid_tick, invalid_qty, max_order_qty, position_cap, insufficient_funds, insufficient_position, rate_limit, self_trade, restricted_account, duplicate_cl_ord_id, no_liquidity]
+    Account:
+      type: object
+      properties:
+        id: { type: string }
+        nickname: { type: string }
+        kind: { type: string, enum: [user, mm, reserve, issuer, system] }
+        status: { type: string, enum: [active, restricted, frozen] }
+        cash: { $ref: "#/components/schemas/Money" }
+        frozen: { $ref: "#/components/schemas/Money" }
+        created_at: { $ref: "#/components/schemas/TS" }
+    AccountView:
+      type: object
+      properties:
+        account: { $ref: "#/components/schemas/Account" }
+        available: { $ref: "#/components/schemas/Money" }
+        market_value: { $ref: "#/components/schemas/Money", description: 持仓按最新成交价估值 }
+        equity: { $ref: "#/components/schemas/Money" }
+        realized_pnl: { $ref: "#/components/schemas/Money" }
+    Stock:
+      type: object
+      properties:
+        code: { type: string }
+        name: { type: string, example: BIN }
+        game: { type: string, example: lol }
+        region: { type: string, example: LPL }
+        team: { type: string }
+        team_short: { type: string }
+        position: { type: string, enum: [top, jungle, mid, bot, support] }
+        status: { type: string, enum: [inquiry, new, normal, st, delisted] }
+        listed_on: { type: string }
+        total_supply: { type: integer }
+        float_shares: { type: integer }
+        mm_inventory: { type: integer }
+        ipo_price: { $ref: "#/components/schemas/Money" }
+        tick_size: { $ref: "#/components/schemas/Money" }
+        max_order_qty: { type: integer }
+        position_cap: { type: integer }
+        limit_pct: { type: integer }
+        grade: { type: string, enum: ["", A, B, C] }
+    SymbolState:
+      type: object
+      properties:
+        symbol: { type: string }
+        trading_day: { type: string }
+        session: { $ref: "#/components/schemas/SessionKind" }
+        phase: { $ref: "#/components/schemas/Phase" }
+        auction_kind: { type: string, enum: ["", open, close, post_match, cooling, periodic, ipo] }
+        halt_reason: { type: string, enum: ["", pre_match, in_match, awaiting_settlement, breaker_12, breaker_20, data_delay, player_event, manual, system, delisting] }
+        halt_detail: { type: string }
+        b: { type: number, description: 价值中枢 }
+        rp: { $ref: "#/components/schemas/Money" }
+        limit_up: { $ref: "#/components/schemas/Money" }
+        limit_down: { $ref: "#/components/schemas/Money" }
+        prev_close: { $ref: "#/components/schemas/Money" }
+        last: { $ref: "#/components/schemas/Money" }
+        phase_ends_at: { $ref: "#/components/schemas/TS" }
+        resume_at: { $ref: "#/components/schemas/TS" }
+        match_id: { type: string }
+        low_info: { type: boolean, description: 下一场 p≥0.85 或 ≤0.15，需标注“结算贡献有限” }
+        ts: { $ref: "#/components/schemas/TS" }
+    SymbolView:
+      type: object
+      properties:
+        stock: { $ref: "#/components/schemas/Stock" }
+        state: { $ref: "#/components/schemas/SymbolState" }
+        ticker: { $ref: "#/components/schemas/Ticker" }
+        next_match: { $ref: "#/components/schemas/Match" }
+        last_settlement: { $ref: "#/components/schemas/SettlementSummary" }
+    Ticker:
+      type: object
+      properties:
+        symbol: { type: string }
+        last: { $ref: "#/components/schemas/Money" }
+        prev_close: { $ref: "#/components/schemas/Money" }
+        open: { $ref: "#/components/schemas/Money" }
+        high: { $ref: "#/components/schemas/Money" }
+        low: { $ref: "#/components/schemas/Money" }
+        volume: { type: integer }
+        turnover: { $ref: "#/components/schemas/Money" }
+        trade_count: { type: integer }
+        best_bid: { $ref: "#/components/schemas/Money" }
+        best_ask: { $ref: "#/components/schemas/Money" }
+        change_pct: { type: number, description: 相对当前盘段 RP }
+        turnover_rate: { type: number }
+        ts: { $ref: "#/components/schemas/TS" }
+    Level:
+      type: object
+      properties:
+        price: { $ref: "#/components/schemas/Money" }
+        qty: { type: integer }
+        orders: { type: integer }
+    DepthSnapshot:
+      type: object
+      properties:
+        symbol: { type: string }
+        seq: { type: integer, format: int64 }
+        ts: { $ref: "#/components/schemas/TS" }
+        bids: { type: array, items: { $ref: "#/components/schemas/Level" }, description: 高→低 }
+        asks: { type: array, items: { $ref: "#/components/schemas/Level" }, description: 低→高 }
+        indicative_price: { $ref: "#/components/schemas/Money", description: 集合竞价虚拟开盘价，其余时段 "0.00" }
+        indicative_qty: { type: integer }
+    Trade:
+      type: object
+      properties:
+        id: { type: string }
+        symbol: { type: string }
+        price: { $ref: "#/components/schemas/Money" }
+        qty: { type: integer }
+        taker_side: { $ref: "#/components/schemas/Side" }
+        kind: { type: string, enum: [continuous, auction] }
+        trading_day: { type: string }
+        session: { $ref: "#/components/schemas/SessionKind" }
+        ts: { $ref: "#/components/schemas/TS" }
+        buy_order_id: { type: string }
+        sell_order_id: { type: string }
+    Kline:
+      type: object
+      properties:
+        symbol: { type: string }
+        interval: { type: string }
+        time: { $ref: "#/components/schemas/TS" }
+        open: { $ref: "#/components/schemas/Money" }
+        high: { $ref: "#/components/schemas/Money" }
+        low: { $ref: "#/components/schemas/Money" }
+        close: { $ref: "#/components/schemas/Money" }
+        volume: { type: integer }
+        turnover: { $ref: "#/components/schemas/Money" }
+        simulated: { type: boolean }
+    NewOrderRequest:
+      type: object
+      required: [cl_ord_id, symbol, side, type, qty]
+      properties:
+        cl_ord_id: { type: string, maxLength: 64 }
+        symbol: { type: string }
+        side: { $ref: "#/components/schemas/Side" }
+        type: { $ref: "#/components/schemas/OrderType" }
+        price: { $ref: "#/components/schemas/Money", description: 限价单必填 }
+        qty: { type: integer, minimum: 1 }
+        auto_relist: { type: boolean, default: false, description: 停牌作废后复牌自动重挂 }
+    Order:
+      type: object
+      properties:
+        id: { type: string }
+        cl_ord_id: { type: string }
+        account_id: { type: string }
+        symbol: { type: string }
+        side: { $ref: "#/components/schemas/Side" }
+        type: { $ref: "#/components/schemas/OrderType" }
+        price: { $ref: "#/components/schemas/Money" }
+        qty: { type: integer }
+        filled: { type: integer }
+        filled_amount: { $ref: "#/components/schemas/Money" }
+        fee: { $ref: "#/components/schemas/Money" }
+        status: { $ref: "#/components/schemas/OrderStatus" }
+        reject_code: { $ref: "#/components/schemas/RejectCode" }
+        reject_detail: { type: string }
+        cancel_reason: { type: string, enum: [user, halt, session_end, risk, band_changed] }
+        auto_relist: { type: boolean }
+        trading_day: { type: string }
+        session: { $ref: "#/components/schemas/SessionKind" }
+        created_at: { $ref: "#/components/schemas/TS" }
+        updated_at: { $ref: "#/components/schemas/TS" }
+    OrderPreview:
+      type: object
+      properties:
+        would_reject: { $ref: "#/components/schemas/RejectCode" }
+        reject_detail: { type: string }
+        est_fill_qty: { type: integer }
+        est_avg_price: { $ref: "#/components/schemas/Money" }
+        est_slippage_pct: { type: number, description: 相对对手方最优价 }
+        est_fee: { $ref: "#/components/schemas/Money" }
+        levels_consumed: { type: integer }
+    Fill:
+      type: object
+      properties:
+        trade_id: { type: string }
+        order_id: { type: string }
+        symbol: { type: string }
+        side: { $ref: "#/components/schemas/Side" }
+        price: { $ref: "#/components/schemas/Money" }
+        qty: { type: integer }
+        fee: { $ref: "#/components/schemas/Money" }
+        liquidity: { type: string, enum: [maker, taker, auction] }
+        ts: { $ref: "#/components/schemas/TS" }
+    PositionView:
+      type: object
+      properties:
+        symbol: { type: string }
+        name: { type: string }
+        qty: { type: integer }
+        frozen: { type: integer }
+        avg_cost: { $ref: "#/components/schemas/Money" }
+        last: { $ref: "#/components/schemas/Money" }
+        market_value: { $ref: "#/components/schemas/Money" }
+        unrealized_pnl: { $ref: "#/components/schemas/Money" }
+        realized_pnl: { $ref: "#/components/schemas/Money" }
+        concentration_pct: { type: number, description: 占账户总资产比例 }
+    LedgerEntry:
+      type: object
+      properties:
+        id: { type: string }
+        tx_id: { type: string }
+        account_id: { type: string }
+        asset: { type: string, description: POINTS 或标的代码 }
+        amount: { type: integer, format: int64, description: POINTS 为分，标的为股；带符号 }
+        balance_after: { type: integer, format: int64 }
+        ref_type: { type: string, enum: [trade, fee, grant, rebate, reserve_transfer, listing, delisting] }
+        ref_id: { type: string }
+        ts: { $ref: "#/components/schemas/TS" }
+    HaltEvent:
+      type: object
+      properties:
+        id: { type: string }
+        scope: { type: string, enum: [symbol, match, market] }
+        symbol: { type: string }
+        match_id: { type: string }
+        reason: { type: string }
+        detail: { type: string }
+        start_at: { $ref: "#/components/schemas/TS" }
+        end_at: { $ref: "#/components/schemas/TS" }
+    Match:
+      type: object
+      properties:
+        id: { type: string }
+        league: { type: string }
+        tier: { type: string, enum: [worlds, msi, playoffs, regular, cup, secondary, showmatch] }
+        format: { type: string, enum: [BO1, BO3, BO5] }
+        start_time: { $ref: "#/components/schemas/TS" }
+        end_time: { $ref: "#/components/schemas/TS" }
+        status: { type: string, enum: [scheduled, delayed, live, finished, canceled] }
+        team_a: { type: string }
+        team_b: { type: string }
+        symbols: { type: array, items: { type: string } }
+        p_series_a: { type: number }
+        score: { type: string }
+    SettlementSummary:
+      type: object
+      properties:
+        match_id: { type: string }
+        version: { type: integer }
+        opponent: { type: string }
+        score: { type: string }
+        p_series: { type: number }
+        dps: { type: number }
+        g: { type: number }
+        b_before: { type: number }
+        b_after: { type: number }
+    ReferencePrice:
+      type: object
+      properties:
+        symbol: { type: string }
+        trading_day: { type: string }
+        session: { $ref: "#/components/schemas/SessionKind" }
+        b: { type: number }
+        rp: { $ref: "#/components/schemas/Money" }
+        source:
+          type: object
+          properties:
+            kind: { type: string, enum: [settlement, daily_roll, listing, correction] }
+            match_id: { type: string }
+            version: { type: integer }
+        params_version: { type: string }
+        published_at: { $ref: "#/components/schemas/TS" }
+        settlement: { $ref: "#/components/schemas/SettlementSummary" }
+    Alert:
+      type: object
+      properties:
+        id: { type: string }
+        symbol: { type: string }
+        kind: { type: string, enum: [surge, plunge, volume, limit_lock, limit_break, book_shift, resume, block_trade] }
+        trigger_at: { $ref: "#/components/schemas/TS" }
+        facts: { type: object, additionalProperties: true, description: FactCard，见 schemas/fact_card.schema.json }
+        causes:
+          type: array
+          maxItems: 3
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              kind: { type: string }
+              phrase: { type: string }
+              confidence: { type: number }
+              source_ref: { type: string }
+        narrative: { type: string }
+        narrative_source: { type: string, enum: [template, model, fallback] }
+        confidence: { type: string, enum: [high, medium, low] }
+    LiquidityView:
+      type: object
+      properties:
+        symbol: { type: string }
+        trading_day: { type: string }
+        grade: { type: string }
+        lq: { type: number, description: 0–100 }
+        act: { type: number, description: 0–100 }
+        turnover_rate: { type: number }
+        depth_2pct: { type: integer, description: ±2% 内累计挂单量 }
+        spread_pct: { type: number }
+        trade_count: { type: integer }
+        holders: { type: integer }
+        followers: { type: integer }
+        heat_24h: { type: integer }
+        low_liquidity_flag: { type: boolean }
+    Post:
+      type: object
+      properties:
+        id: { type: string }
+        symbol: { type: string }
+        author: { type: string }
+        content: { type: string }
+        parent_id: { type: string }
+        likes: { type: integer }
+        liked_by_me: { type: boolean }
+        created_at: { $ref: "#/components/schemas/TS" }
+security:
+  - bearer: []

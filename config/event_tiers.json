@@ -1,0 +1,59 @@
+{
+  "note": "rules 把数据源里的赛事映射到文档 3.5 的日结等级，自上而下匹配第一条命中；字段取自 Leaguepedia Tournaments 表。标 assumption 的规则是文档没写、采用的默认值。price_shocks 与结算侧 event_impacts.json 一致：日结之后按事件乘一次，同一 event_id 不重复，同一天合成绝对值不超过 45%。",
+  "rules": [
+    { "tier": "showmatch", "when": { "tournament_level": "Showmatch" } },
+    { "tier": "showmatch", "when": { "league": "LoL Classic Showmatch" } },
+    { "tier": "worlds", "when": { "league": "World Championship", "region": "International" } },
+    { "tier": "playoffs", "when": { "league": "World Championship" }, "comment": "各赛区 S 赛资格赛/区域决赛" },
+    { "tier": "msi", "when": { "league": "Mid-Season Invitational" } },
+    { "tier": "msi", "when": { "league": "First Stand" }, "assumption": true, "comment": "文档未列 First Stand；按官方国际赛、暂取 MSI 等级" },
+    { "tier": "cup", "when": { "league": "Esports World Cup" }, "assumption": true, "comment": "非 Riot 官方赛事；暂按杯赛" },
+    { "tier": "cup", "when": { "league": "Esports Nations Cup" }, "assumption": true },
+    { "tier": "cup", "when": { "league": "Demacia Cup" } },
+    { "tier": "cup", "when": { "league": "KeSPA Cup" } },
+    { "tier": "secondary", "when": { "tournament_level": "Secondary" } },
+    { "tier": "playoffs", "when": { "tournament_level": "Primary", "is_playoffs": true } },
+    { "tier": "playoffs", "when": { "tournament_level": "Primary", "is_qualifier": true } },
+    { "tier": "regular", "when": { "tournament_level": "Primary" } }
+  ],
+  "tier1_leagues": [
+    "Tencent LoL Pro League",
+    "LoL Champions Korea",
+    "LoL EMEA Championship",
+    "League of Legends Championship Series",
+    "League of Legends Championship of The Americas North",
+    "League of Legends Championship of The Americas South",
+    "League of Legends Championship of The Americas",
+    "League of Legends Championship Pacific",
+    "Circuit Brazilian League of Legends"
+  ],
+  "price_shocks": {
+    "note": "与 settlement/esm_settlement/event_impacts.json 同一张表。pct 是日结之后对 B 的一次乘法冲击（0.35 = +35%），不是把总幅度摊到多日。",
+    "S_worlds_champion": { "pct": 0.35, "grade": "S", "direction": "up", "label": "全球总决赛冠军" },
+    "S_worlds_fmvp": { "pct": 0.25, "grade": "S", "direction": "up", "label": "世界赛 FMVP" },
+    "A_msi_champion": { "pct": 0.20, "grade": "A", "direction": "up", "label": "MSI 冠军" },
+    "A_first_stand_champion": { "pct": 0.18, "grade": "A", "direction": "up", "label": "First Stand 冠军" },
+    "A_lpl_playoffs_champion": { "pct": 0.15, "grade": "A", "direction": "up", "label": "LPL 季后赛/年终总决赛冠军" },
+    "A_finals_mvp": { "pct": 0.12, "grade": "A", "direction": "up", "label": "决赛 MVP（联赛/国际赛）" },
+    "B_regular_first": { "pct": 0.06, "grade": "B", "direction": "up", "label": "常规赛第一" },
+    "B_cup_champion": { "pct": 0.05, "grade": "B", "direction": "up", "label": "杯赛冠军" },
+    "B_allpro_first": { "pct": 0.04, "grade": "B", "direction": "up", "label": "LPL 一队" },
+    "B_allpro_second": { "pct": 0.02, "grade": "B", "direction": "up", "label": "LPL 二队" },
+    "B_highlight_series": { "pct": 0.03, "grade": "B", "direction": "up", "label": "高光胜场（高 KDA 带动胜利）" },
+    "N_worlds_runner_up": { "pct": -0.12, "grade": "N_heavy", "direction": "down", "label": "全球总决赛亚军" },
+    "N_msi_runner_up": { "pct": -0.10, "grade": "N_heavy", "direction": "down", "label": "MSI 亚军" },
+    "N_playoffs_runner_up": { "pct": -0.06, "grade": "N_medium", "direction": "down", "label": "季后赛亚军" },
+    "N_performance_collapse_heavy": { "pct": -0.08, "grade": "N_heavy", "direction": "down", "label": "关键局崩盘（极低 KDA 且负）" },
+    "N_performance_collapse_medium": { "pct": -0.05, "grade": "N_medium", "direction": "down", "label": "对位/表现拖累败北" },
+    "N_performance_collapse_light": { "pct": -0.03, "grade": "N_light", "direction": "down", "label": "低 KDA 败北" },
+    "N_loss_streak_3": { "pct": -0.04, "grade": "N_medium", "direction": "down", "label": "连败发酵（3 场）" },
+    "N_loss_streak_5": { "pct": -0.07, "grade": "N_heavy", "direction": "down", "label": "连败发酵（5 场）" }
+  },
+  "price_shock_rules": {
+    "apply_after_daily_settlement": true,
+    "combine": "product",
+    "max_abs_combined_pct_per_day": 0.45,
+    "dedupe": "event_id",
+    "negative_news": "only_with_url_or_label_no_independent_news_source"
+  }
+}

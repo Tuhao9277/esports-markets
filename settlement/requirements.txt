@@ -1,0 +1,2 @@
+# The settlement core uses the Python 3.12 standard library only.
+# Add a line here only for something the standard library cannot do.

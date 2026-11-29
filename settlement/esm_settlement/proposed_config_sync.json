@@ -1,0 +1,130 @@
+{
+ "note": "Proposed addition to config/event_tiers.json (core-owned). Currently driven by settlement/esm_settlement/event_impacts.json.",
+ "price_shocks": {
+  "S_worlds_champion": {
+   "pct": 0.35,
+   "grade": "S",
+   "direction": "up",
+   "label": "全球总决赛冠军"
+  },
+  "S_worlds_fmvp": {
+   "pct": 0.25,
+   "grade": "S",
+   "direction": "up",
+   "label": "世界赛 FMVP"
+  },
+  "A_msi_champion": {
+   "pct": 0.2,
+   "grade": "A",
+   "direction": "up",
+   "label": "MSI 冠军"
+  },
+  "A_first_stand_champion": {
+   "pct": 0.18,
+   "grade": "A",
+   "direction": "up",
+   "label": "First Stand 冠军"
+  },
+  "A_lpl_playoffs_champion": {
+   "pct": 0.15,
+   "grade": "A",
+   "direction": "up",
+   "label": "LPL 季后赛/年终总决赛冠军"
+  },
+  "A_finals_mvp": {
+   "pct": 0.12,
+   "grade": "A",
+   "direction": "up",
+   "label": "决赛 MVP（联赛/国际赛）"
+  },
+  "B_regular_first": {
+   "pct": 0.06,
+   "grade": "B",
+   "direction": "up",
+   "label": "常规赛第一"
+  },
+  "B_cup_champion": {
+   "pct": 0.05,
+   "grade": "B",
+   "direction": "up",
+   "label": "杯赛冠军"
+  },
+  "B_allpro_first": {
+   "pct": 0.04,
+   "grade": "B",
+   "direction": "up",
+   "label": "LPL 一队"
+  },
+  "B_allpro_second": {
+   "pct": 0.02,
+   "grade": "B",
+   "direction": "up",
+   "label": "LPL 二队"
+  },
+  "B_highlight_series": {
+   "pct": 0.03,
+   "grade": "B",
+   "direction": "up",
+   "label": "高光胜场（高 KDA 带动胜利）"
+  },
+  "N_worlds_runner_up": {
+   "pct": -0.12,
+   "grade": "N_heavy",
+   "direction": "down",
+   "label": "全球总决赛亚军"
+  },
+  "N_msi_runner_up": {
+   "pct": -0.1,
+   "grade": "N_heavy",
+   "direction": "down",
+   "label": "MSI 亚军"
+  },
+  "N_playoffs_runner_up": {
+   "pct": -0.06,
+   "grade": "N_medium",
+   "direction": "down",
+   "label": "季后赛亚军"
+  },
+  "N_performance_collapse_heavy": {
+   "pct": -0.08,
+   "grade": "N_heavy",
+   "direction": "down",
+   "label": "关键局崩盘（极低 KDA 且负）"
+  },
+  "N_performance_collapse_medium": {
+   "pct": -0.05,
+   "grade": "N_medium",
+   "direction": "down",
+   "label": "对位/表现拖累败北"
+  },
+  "N_performance_collapse_light": {
+   "pct": -0.03,
+   "grade": "N_light",
+   "direction": "down",
+   "label": "低 KDA 败北"
+  },
+  "N_loss_streak_3": {
+   "pct": -0.04,
+   "grade": "N_medium",
+   "direction": "down",
+   "label": "连败发酵（3 场）"
+  },
+  "N_loss_streak_5": {
+   "pct": -0.07,
+   "grade": "N_heavy",
+   "direction": "down",
+   "label": "连败发酵（5 场）"
+  }
+ },
+ "price_shock_rules": {
+  "apply_after_daily_settlement": true,
+  "combine": "product",
+  "max_abs_combined_pct_per_day": 0.45,
+  "dedupe": "event_id",
+  "negative_news": "only_with_url_or_label_no_independent_news_source"
+ },
+ "symbols_json_change": {
+  "100001.listing_baseline": "2019-02-25",
+  "reason": "User confirmed listing day = debut day; override previous 2026-01-14"
+ }
+}

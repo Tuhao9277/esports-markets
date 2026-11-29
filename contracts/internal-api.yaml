@@ -1,0 +1,142 @@
+openapi: 3.0.3
+info:
+  title: esports-markets internal API (settlement → exchange)
+  version: 0.1.0
+  description: |
+    结算服务（Python）写入交易所（Go）的唯一通道。结算只产出 B 与 RP；交易所只把 RP 当作盘段参数，
+    不接受任何其他改价手段（文档 8.1）。
+
+    - 鉴权：`X-Internal-Token: <ESM_INTERNAL_TOKEN>`，仅监听内网。
+    - 全部幂等，可安全重试。
+    - 做市模块不得调用本接口，也拿不到比赛数据（文档 5.4 信息隔离）。
+    - 约定与 openapi.yaml 相同（金额为字符串、时间为毫秒）。类型定义引用 openapi.yaml。
+servers:
+  - url: http://localhost:8080
+paths:
+  /internal/v1/listings:
+    post:
+      summary: 上市一个标的并给出首个盘段的 B / RP
+      description: 幂等键 code。创建做市、储备、发行账户并按 config/market.json 的 stock_defaults 划入股份。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [stock, initial]
+              properties:
+                stock: { $ref: "openapi.yaml#/components/schemas/Stock" }
+                initial: { $ref: "openapi.yaml#/components/schemas/ReferencePrice" }
+                prev_close:
+                  allOf: [{ $ref: "openapi.yaml#/components/schemas/Money" }]
+                  description: 回填模型给出的上一盘段收盘价，用作首日 prev_close；没有则用 ipo_price
+      responses:
+        "200": { description: 已上市（或此前已上市，内容一致） }
+        "409": { description: 同一 code 已上市且内容不一致 }
+  /internal/v1/matches/{match_id}:
+    put:
+      summary: 写入或更新赛程与比赛状态
+      description: |
+        交易所据此执行停牌矩阵（文档 4.3）：scheduled → 赛前 60 分钟（悬殊 3 小时）停牌；
+        live → 停牌中；finished → 等待 RP（awaiting_settlement）；delayed/canceled → 按公告处理。
+        status=finished 只表示比赛结束，不触发开盘；开盘只由 reference-prices 触发。
+      parameters:
+        - { name: match_id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "openapi.yaml#/components/schemas/Match" }
+      responses:
+        "200": { description: ok }
+  /internal/v1/reference-prices:
+    post:
+      summary: 发布一个盘段的 B / RP，同时即开盘许可
+      description: |
+        幂等键 (symbol, trading_day, session, source.version)。同键重复提交且内容一致返回 200，不一致返回 409。
+        - source.kind=daily_roll：每个交易日 09:15 前为每个标的发布主盘 RP（无比赛日 g=0，只有均值回归）。
+          09:15 时没有当日主盘 RP 的标的不开盘，状态 halted/data_delay。
+        - source.kind=settlement：赛后发布；session=result（赛果盘），比赛在 09:15 前结束时 session=main。
+          必须带 settlement 摘要。收到后进入赛后集合竞价，比赛结束后 10 分钟复牌。
+        - source.kind=correction：官方更正数据后的重算，version 递增；只影响下一个盘段及以后，不回滚已成交。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items]
+              properties:
+                items:
+                  type: array
+                  description: 同一请求内的全部条目原子生效（一场比赛的两队选手一起发布）
+                  items: { $ref: "openapi.yaml#/components/schemas/ReferencePrice" }
+      responses:
+        "200": { description: 已发布 }
+        "409": { description: 幂等键冲突 }
+        "422": { description: 校验失败（RP 非正、B 单日变动超过 ±20%、盘段已收盘等） }
+  /internal/v1/symbols/{code}/close:
+    get:
+      summary: 结算计算 RP 所需的上一盘段收盘价 P
+      parameters:
+        - { name: code, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  symbol: { type: string }
+                  trading_day: { type: string }
+                  session: { type: string, enum: [main, result] }
+                  closed: { type: boolean, description: 该盘段是否已收盘（停牌中的未收盘盘段按停牌前最后成交价给出） }
+                  close: { $ref: "openapi.yaml#/components/schemas/Money" }
+                  had_trades: { type: boolean, description: false 时 close 沿用该盘段 RP }
+                  b: { type: number }
+                  rp: { $ref: "openapi.yaml#/components/schemas/Money" }
+  /internal/v1/halts:
+    post:
+      summary: 数据侧触发的停牌（数据源延迟、赛果未确认、选手突发事件）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [scope, reason]
+              properties:
+                scope: { type: string, enum: [symbol, match, market] }
+                symbol: { type: string }
+                match_id: { type: string }
+                reason: { type: string, enum: [data_delay, awaiting_settlement, player_event] }
+                detail: { type: string }
+                expected_resume_at: { type: integer, format: int64 }
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema: { $ref: "openapi.yaml#/components/schemas/HaltEvent" }
+  /internal/v1/halts/{id}/resume:
+    post:
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: ok }
+  /internal/v1/reconcile:
+    post:
+      summary: 检查复式记账是否平衡
+      description: 返回每个不平衡项。ok 为 false 时 problems 列出账户与资产。
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, problems]
+                properties:
+                  ok: { type: boolean }
+                  problems: { type: array, items: { type: string } }
