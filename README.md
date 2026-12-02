@@ -68,7 +68,7 @@ make build         # 仅编译 exchange 二进制
 
 可选：把日 K 回填 JSON 放到 `exchange/var/marketdata/backfill/*.json`，进程启动时会导入为模拟 1d K 线。
 
-上市 BIN（示例请求体在 `examples/listing-bin.json`）：
+默认上市：`config/listings/*.json` 在交易所启动时自动挂牌（幂等）。仓库已带 BIN（`config/listings/bin.json`），所以 `npm run dev` / 空库启动后无需再 curl。手动补挂或联调仍可用：
 
 ```bash
 curl -X POST http://127.0.0.1:8080/internal/v1/listings \

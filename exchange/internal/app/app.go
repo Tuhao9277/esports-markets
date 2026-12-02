@@ -81,6 +81,9 @@ func Build(cfg *config.Config, db *sql.DB, clk ports.Clock, dataDir, webDir stri
 	if err != nil {
 		return nil, err
 	}
+	// Default listings from config/listings/*.json (e.g. BIN) so a fresh
+	// exchange boot is tradable without a manual curl. Idempotent.
+	seedListings(context.Background(), ses, cfg.Dir)
 	perReq, dailyPct := reserveLimits(cfg.Market.MarketMaker)
 	client := mmclient.New(eng, eng, led, db, clk, perReq, dailyPct)
 
