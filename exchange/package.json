@@ -1,0 +1,12 @@
+{
+  "name": "@esm/exchange",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Go exchange orchestration stubs for Turborepo (not an npm library).",
+  "scripts": {
+    "dev": "GOTOOLCHAIN=local go run ./cmd/exchange -addr :8080 -config ../config -data ./var -web \"\"",
+    "build": "GOTOOLCHAIN=local go build -o bin/exchange ./cmd/exchange",
+    "start": "GOTOOLCHAIN=local ./bin/exchange -addr :8080 -config ../config -data ./var -web \"\"",
+    "test": "GOTOOLCHAIN=local go vet ./pkg/... ./internal/... ./cmd/... && GOTOOLCHAIN=local go test ./..."
+  }
+}

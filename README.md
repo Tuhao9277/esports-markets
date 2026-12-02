@@ -19,31 +19,39 @@
 `exchange/` 内部：`pkg/types`（领域类型，契约的 Go 镜像）、`pkg/ports`（模块间接口）、`internal/<模块>`、
 `cmd/exchange`（开发档单进程入口）、`third_party/orderbook`（MIT，撮合订单簿内核，来源见该目录 `SOURCE.md`）。
 
-## 本地启动交易所
+根目录用 **npm workspaces + Turborepo** 管 JS 包与统一启动；Go / Python 通过各自目录里的薄 `package.json` 脚本接入 turbo（壳出 `go` / `python3`），源码布局不变。
 
-需要 Go 1.22+（构建时设 `GOTOOLCHAIN=local`）、可选 Node 22+（前端）。
+## 本地启动（Turborepo）
+
+需要 Node 22+、Go 1.22+、Python 3.12+。Go 依赖固定在 `exchange/go.mod`，构建时设 `GOTOOLCHAIN=local`。
 
 ```bash
-# 1) 编译
-make build
-# 等价：cd exchange && GOTOOLCHAIN=local go build -o bin/exchange ./cmd/exchange
+npm install                 # 装根依赖（turbo）+ web workspace
 
-# 2) 启动（默认墙钟 Asia/Shanghai；数据目录 ./var，配置 ../config）
-cd exchange
-ESM_INTERNAL_TOKEN=dev-internal ./bin/exchange \
-  -addr :8080 \
-  -config ../config \
-  -data ./var \
-  -web ""
+npm run dev                 # 同时起 exchange :8080 + web :5173
+npm run dev:web             # 仅前端（Vite，代理到 :8080）
+npm run dev:exchange        # 仅交易所
+npm run dev:settlement      # 仅结算 data-api :8090
+npm run dev:all             # web + exchange + settlement
 
-# 盘外联调：把交易所时钟锚到上午连续竞价（随后随墙钟推进）
-ESM_INTERNAL_TOKEN=dev-internal ./bin/exchange \
-  -addr :8080 -config ../config -data ./var -web "" \
-  -now "2026-11-29T10:00:00+08:00"
-
-# 或用 Makefile（无 -now；未设 ESM_INTERNAL_TOKEN 时内部令牌默认为 dev-internal）
-make run   # :8080，curl localhost:8080/healthz
+npm run build               # turbo：web dist + exchange 二进制
+npm test                    # turbo：Go / Python / web 测试
 ```
+
+等价过滤写法：`npx turbo run dev --filter=@esm/web --filter=@esm/exchange`。
+
+未设 `ESM_INTERNAL_TOKEN` 时内部令牌默认为 `dev-internal`。可选盘外联调：在 `dev:exchange` 前 export 或给 `go run` 加 `-now "…"`（见 `exchange/cmd/exchange`）。
+
+## Makefile / 单包命令
+
+```bash
+make test          # Go vet + 单元测试，Python 公式测试
+make run           # 起交易所 :8080，curl localhost:8080/healthz
+make web           # 安装前端依赖并构建；开发也可用 npm run dev:web
+make build         # 仅编译 exchange 二进制
+```
+
+`cd web && npm run dev`、`cd exchange && GOTOOLCHAIN=local go run ./cmd/exchange …` 仍然可用。
 
 关键参数 / 环境变量：
 
@@ -69,26 +77,13 @@ curl -X POST http://127.0.0.1:8080/internal/v1/listings \
   --data-binary @examples/listing-bin.json
 ```
 
-前端（连真实后端，不要用 `dev:mock`）：
-
-```bash
-cd web && npm install && npm run dev   # :5173，代理到 :8080
-```
-
-其它：`make test`（Go + Python 公式）、`make web`（前端生产构建）。结算侧见 `settlement/README.md`。
-
 ## Docker
 
-仓库根目录提供 `docker-compose.yml`：交易所必选，前端用 profile `web`。
+仓库根目录 `docker-compose.yml`（交易所必选，前端用 profile `web`）保持可用：
 
 ```bash
-# 只起交易所（映射 8080）
 docker compose up --build exchange
-
-# 盘外演示：模拟上午连续竞价
 ESM_NOW=2026-11-29T10:00:00+08:00 docker compose up --build exchange
-
-# 交易所 + 前端（前端映射 5173→nginx:80，反代到 exchange）
 docker compose --profile web up --build
 ```
 
