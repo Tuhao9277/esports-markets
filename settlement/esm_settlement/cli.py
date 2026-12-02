@@ -7,6 +7,8 @@ serve          read-only data API on :8090 (contracts/data-api.yaml)
 list           POST the listing (B, RP, prev_close) to the exchange
 daily          delayed settlement + daily roll for one trading day
 fake-exchange  in-memory stand-in for contracts/internal-api.yaml on :8080
+beautify-ohlc  rewrite open/high/low on existing value_days (closes unchanged)
+live-status    poll in-progress match state for listed symbols (halt signal)
 """
 
 from __future__ import annotations
@@ -99,6 +101,58 @@ def cmd_fake_exchange(args) -> int:
     return 0
 
 
+def cmd_beautify_ohlc(args) -> int:
+    """Re-run candle shaping on an already-written value_days.json (no Leaguepedia)."""
+    from pathlib import Path
+
+    from .backfill import _write_value_days_csv
+    from .ohlc_beautify import beautify_value_days, gap_stats
+    from .store import SettlementStore
+
+    scope = settings.scope_dir(args.scope)
+    store = SettlementStore(scope)
+    doc = store.value_days()
+    items = doc.get("items") or []
+    if not items:
+        raise SystemExit(f"no value_days in {store.dir}")
+    before = gap_stats(items)
+    # Strip prior beautify flags so a second pass starts from stored OHLC.
+    # Prefer raw open≈rp_main when present so re-runs stay stable.
+    rawish = []
+    for row in items:
+        d = dict(row)
+        if d.get("rp_main") is not None:
+            d["open"] = float(d["rp_main"])
+            close = float(d["close"])
+            d["high"] = max(float(d["open"]), close)
+            d["low"] = min(float(d["open"]), close)
+        d.pop("ohlc_beautified", None)
+        rawish.append(d)
+    pretty = beautify_value_days(rawish)
+    after = gap_stats(pretty)
+    out_doc = {"code": doc.get("code") or args.code, "items": pretty, "simulated": True, "ohlc_beautified": True}
+    store._write("value_days.json", out_doc)
+    _write_value_days_csv(Path(store.dir) / "value_days.csv", pretty)
+    print(json.dumps({"before": before, "after": after, "path": str(store.dir / "value_days.json")}, ensure_ascii=False, indent=1))
+    return 0
+
+
+def cmd_live_status(args) -> int:
+    from .live import LiveMatchPoller, build_provider, poll_listed, to_exchange_match
+
+    if args.provider == "mock":
+        provider = build_provider("mock")
+        rows = LiveMatchPoller(provider).poll([_symbol(args.code)])
+    else:
+        rows = poll_listed(provider_name=args.provider, symbols=[_symbol(args.code)])
+    if args.as_exchange:
+        out = [to_exchange_match(r) for r in rows]
+        print(json.dumps(out if len(out) != 1 else out[0], ensure_ascii=False, indent=1))
+    else:
+        print(json.dumps(rows if len(rows) != 1 else rows[0], ensure_ascii=False, indent=1))
+    return 0
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="esm_settlement", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--scope", default=settings.DEFAULT_SCOPE, help="data/<scope>, default bin")
@@ -138,6 +192,22 @@ def main(argv=None) -> int:
     p.add_argument("--port", type=int, default=8080)
     p.add_argument("--token", default=None)
     p.set_defaults(func=cmd_fake_exchange)
+
+    p = sub.add_parser("beautify-ohlc")
+    p.set_defaults(func=cmd_beautify_ohlc)
+
+    p = sub.add_parser("live-status", help="poll in-progress match state for halt/resume")
+    p.add_argument(
+        "--provider",
+        default=None,
+        help="lolesports (default), pandascore (needs PANDASCORE_TOKEN), or mock",
+    )
+    p.add_argument(
+        "--as-exchange",
+        action="store_true",
+        help="print the partial Match payload for PUT /internal/v1/matches/{id}",
+    )
+    p.set_defaults(func=cmd_live_status)
 
     args = parser.parse_args(argv)
     return args.func(args)

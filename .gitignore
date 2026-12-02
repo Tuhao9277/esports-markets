@@ -1,9 +1,19 @@
 node_modules/
 dist/
-bin/
+exchange/bin/
 var/
+!exchange/var/
+!exchange/var/marketdata/
+!exchange/var/marketdata/backfill/
+!exchange/var/marketdata/backfill/README.md
 __pycache__/
 *.pyc
 .venv/
 .turbo/
 *.tsbuildinfo
+
+# Local exchange / marketdata SQLite (never commit)
+exchange/var/*.db
+exchange/var/*.db-*
+exchange/var/marketdata/*.db
+exchange/var/marketdata/*.db-*

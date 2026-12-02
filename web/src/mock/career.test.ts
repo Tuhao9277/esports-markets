@@ -30,4 +30,17 @@ describe("BIN career path", () => {
     expect(CAREER_EVENTS.every((event) => event.evidence.length > 0)).toBe(true);
     expect(new Set(CAREER_EVENTS.map((event) => event.date)).size).toBe(CAREER_EVENTS.length);
   });
+
+  it("keeps quieter dojis and avoids exaggerated high-low sticks on calm days", () => {
+    let dojis = 0;
+    let wildQuiet = 0;
+    for (const bar of bars) {
+      const body = Math.abs(bar.close - bar.open) / bar.open;
+      const range = (bar.high - bar.low) / bar.open;
+      if (body <= 0.0018 && range > 0.001) dojis += 1;
+      if (body < 0.006 && range > 0.025) wildQuiet += 1;
+    }
+    expect(dojis).toBeGreaterThan(400);
+    expect(wildQuiet).toBe(0);
+  });
 });

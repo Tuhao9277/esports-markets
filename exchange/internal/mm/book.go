@@ -82,10 +82,14 @@ func (b *book) applyState(st types.SymbolState, now time.Time) {
 		}
 	}
 	if quotablePhase(st.Phase) {
-		// A result session only exists after a match halt, so it counts as a
-		// resume even if this process did not see the halt.
-		if (b.haveState && b.state.Phase == types.PhaseHalted) || st.Session == types.SessionResult {
+		leavingHalt := b.haveState && b.state.Phase == types.PhaseHalted
+		// Leaving a halt (match end countdown, manual resume, etc.) widens
+		// sigma once and forces a full quote refresh against the new mid.
+		if leavingHalt || st.Session == types.SessionResult {
 			b.resumeDay = st.TradingDay
+		}
+		if leavingHalt {
+			b.repriceAll = true
 		}
 		if b.sessStart.IsZero() {
 			b.sessStart = now
@@ -98,6 +102,13 @@ func (b *book) applyRP(rp types.ReferencePrice) {
 	key := sessionKey(rp.TradingDay, rp.Session)
 	if old, ok := b.rps[key]; ok && (old.Source.Version > rp.Source.Version || old.PublishedAt > rp.PublishedAt) {
 		return
+	}
+	if old, ok := b.rps[key]; ok && old.RP != rp.RP {
+		b.repriceAll = true
+	}
+	if rp.Source.Kind == "resume_reprice" {
+		b.repriceAll = true
+		b.resumeDay = rp.TradingDay
 	}
 	b.rps[key] = rp
 }

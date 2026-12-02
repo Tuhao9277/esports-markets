@@ -201,24 +201,17 @@ func TestAuctionPrintsTheMaximumVolume(t *testing.T) {
 	}
 }
 
-func TestBreakerStopsTheSweep(t *testing.T) {
+func TestLimitBandRejectsOutsideOrders(t *testing.T) {
 	eng, led, db, _ := newEngine(t)
-	seller := fund(t, led, db, "seller", 0, 100)
 	buyer := fund(t, led, db, "buyer", 10_000_000, 0)
-	place(t, eng, seller, "a", "sell", 10600, 10) // +6%, inside the band
-	place(t, eng, seller, "b", "sell", 10800, 10) // +8%, the trade that cools
-	place(t, eng, seller, "c", "sell", 11200, 10) // must not trade in the same sweep
-	got := place(t, eng, buyer, "sweep", "buy", 11500, 30)
-	if got.Filled != 20 {
-		t.Fatalf("filled %d, want the 6%% and the 8%% levels only: %+v", got.Filled, got)
+	// RP 100.00, band ±20% → 80–120. Outside orders are rejected by risk.
+	got := place(t, eng, buyer, "high", "buy", 12100, 1)
+	if got.Status != types.OrderRejected || got.RejectCode != types.RejectPriceBand {
+		t.Fatalf("want price band reject, got %+v", got)
 	}
 	st, _ := eng.State(bin)
-	if st.Phase != types.PhaseAuction || st.AuctionKind != types.AuctionCooling {
-		t.Fatalf("phase %s/%s, want a cooling auction", st.Phase, st.AuctionKind)
-	}
-	depth, _ := eng.Depth(bin, 5)
-	if len(depth.Asks) != 1 || depth.Asks[0].Price != 11200 {
-		t.Fatalf("the 112 level should still be there: %+v", depth.Asks)
+	if st.Phase != types.PhaseContinuous {
+		t.Fatalf("limit band must not halt the book: %s/%s", st.Phase, st.HaltReason)
 	}
 }
 

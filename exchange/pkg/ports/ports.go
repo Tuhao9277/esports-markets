@@ -87,9 +87,10 @@ type LiveTicker interface {
 	Ticker(symbol types.SymbolCode) (types.Ticker, bool)
 }
 
-// Scheduler is how the session manager drives the matching engine. The
-// engine still owns the phase: SetSchedule is the desired state, and the
-// engine keeps breaker halts in front of it until they expire.
+// Scheduler is how the session manager drives the matching engine.
+// SetSchedule is the desired state; the engine applies it directly.
+// Price bands (limit up/down) are enforced by risk on entry; there is no
+// circuit-breaker overlay.
 type Scheduler interface {
 	MarketState
 	AddStock(stock types.Stock)
@@ -120,6 +121,10 @@ type SessionControl interface {
 	ReferencePrices(ctx context.Context, symbol types.SymbolCode, limit int) ([]types.ReferencePrice, error)
 	NextMatch(ctx context.Context, symbol types.SymbolCode) (types.Match, bool, error)
 	LastSettlement(ctx context.Context, symbol types.SymbolCode) (types.SettlementSummary, bool, error)
+	// MarketRules returns the live trading-hours and limit-band settings.
+	MarketRules(ctx context.Context) (types.MarketRules, error)
+	// SetMarketRules updates admin-configurable session hours and limit bands.
+	SetMarketRules(ctx context.Context, rules types.MarketRules) error
 }
 
 // Ledger owns accounts, positions and double-entry postings (doc 8.5).
