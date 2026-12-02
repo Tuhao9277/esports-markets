@@ -141,22 +141,6 @@ func engineOptions(m config.Market) engine.Options {
 	if m.Sessions.AuctionNoCancelLastSeconds > 0 {
 		opt.NoCancelLast = time.Duration(m.Sessions.AuctionNoCancelLastSeconds) * time.Second
 	}
-	for _, b := range m.Breakers {
-		switch b.Action {
-		case "cooling_auction":
-			opt.CoolingPct = b.Pct
-			if b.Seconds > 0 {
-				opt.CoolingFor = time.Duration(b.Seconds) * time.Second
-			}
-		case "halt":
-			opt.HaltPct = b.Pct
-			if b.Seconds > 0 {
-				opt.HaltFor = time.Duration(b.Seconds) * time.Second
-			}
-		case "halt_session":
-			opt.SessionPct = b.Pct
-		}
-	}
 	return opt
 }
 

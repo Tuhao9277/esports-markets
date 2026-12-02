@@ -2,9 +2,10 @@
 //
 // Commands run one at a time. Continuous matching goes through the vendored
 // price-time kernel (third_party/orderbook). The engine keeps its own
-// registry as well: the kernel cannot hold a crossed auction book, and a
-// sweep has to stop on the trade that touches a circuit breaker. Call
-// auctions use the maximum-volume rule.
+// registry as well: the kernel cannot hold a crossed auction book. Call
+// auctions use the maximum-volume rule. Price bands (limit up/down) are
+// enforced by the risk gate on entry; the engine does not overlay circuit
+// breakers.
 //
 // On startup every leftover order is canceled and every freeze is cleared.
 // Rebuilding the book from a write-ahead log is not done yet.
@@ -25,16 +26,11 @@ import (
 )
 
 // Options are the trading-rule numbers the engine enforces itself.
-// The session manager owns the timetable; these are the breakers and the
-// order mechanics (doc 4.1, 4.2).
+// The session manager owns the timetable and limit bands; the engine owns
+// order mechanics (doc 4.1).
 type Options struct {
 	MarketOrderLevels int
 	NoCancelLast      time.Duration
-	CoolingFor        time.Duration
-	HaltFor           time.Duration
-	CoolingPct        int64
-	HaltPct           int64
-	SessionPct        int64
 }
 
 func (o Options) withDefaults() Options {
@@ -43,21 +39,6 @@ func (o Options) withDefaults() Options {
 	}
 	if o.NoCancelLast <= 0 {
 		o.NoCancelLast = time.Minute
-	}
-	if o.CoolingFor <= 0 {
-		o.CoolingFor = time.Minute
-	}
-	if o.HaltFor <= 0 {
-		o.HaltFor = 5 * time.Minute
-	}
-	if o.CoolingPct == 0 {
-		o.CoolingPct = 7
-	}
-	if o.HaltPct == 0 {
-		o.HaltPct = 12
-	}
-	if o.SessionPct == 0 {
-		o.SessionPct = 20
 	}
 	return o
 }
@@ -279,20 +260,14 @@ func (e *Exchange) place(ctx context.Context, req types.NewOrderRequest) (types.
 	}
 	if o.Remaining() > 0 {
 		b.live[o.ID] = o
-		if len(plan) == 0 || !b.breakerPending(e.clock.Now()) {
-			if b.state.Phase == types.PhaseContinuous || b.state.Phase == types.PhaseBreak {
-				if err := b.rest(o); err != nil {
-					log.Printf("engine: rest %s order %d: %v", b.stock.Code, o.ID, err)
-				}
+		if b.state.Phase == types.PhaseContinuous || b.state.Phase == types.PhaseBreak {
+			if err := b.rest(o); err != nil {
+				log.Printf("engine: rest %s order %d: %v", b.stock.Code, o.ID, err)
 			}
 		}
 	}
 	evs = append(evs, b.event(e.now(), types.EventOrder, *o))
-	if !e.reconciling && b.breakerPending(e.clock.Now()) {
-		evs = append(evs, e.reconcile(ctx, b, b.sched)...)
-	} else {
-		evs = append(evs, e.quote(b)...)
-	}
+	evs = append(evs, e.quote(b)...)
 	return *o, evs, nil
 }
 
@@ -303,9 +278,9 @@ type planned struct {
 	trade types.Trade
 }
 
-// walk matches the taker against the kernel one opposing order at a time and
-// stops on the trade that reaches a breaker. Memory and the kernel are both
-// updated; the caller rolls them back if the posting transaction fails.
+// walk matches the taker against the kernel one opposing order at a time.
+// Memory and the kernel are both updated; the caller rolls them back if the
+// posting transaction fails. Limit up/down are enforced at order entry.
 func (e *Exchange) walk(b *book, taker *types.Order) ([]planned, error) {
 	var out []planned
 	left := taker.Remaining()
@@ -335,9 +310,6 @@ func (e *Exchange) walk(b *book, taker *types.Order) ([]planned, error) {
 		left -= got.qty
 		// The maker's remaining in the registry is what the next loop sees.
 		maker.Filled += got.qty
-		if e.wouldTrip(b, got.price) {
-			break
-		}
 	}
 	// walk previewed the maker fill into Filled so the loop stops correctly,
 	// but the posting pass fills again. Give the quantity back first.
@@ -403,7 +375,6 @@ func (e *Exchange) noteTrade(b *book, price types.Cents, qty types.Qty) {
 	b.lastPrice = price
 	b.hadTrades = true
 	b.state.Last = price
-	e.notePrint(b, price)
 }
 
 func (e *Exchange) reject(ctx context.Context, req types.NewOrderRequest, code types.RejectCode, detail string) types.Order {
@@ -586,18 +557,12 @@ type memSnap struct {
 	turnover                   types.Cents
 	count                      int
 	had                        bool
-	sessionHalt, trip7, trip12 bool
-	halt12Until, coolingUntil  time.Time
-	tripDay                    string
-	tripSession                types.SessionKind
 }
 
 func (e *Exchange) snapshot(b *book) memSnap {
 	return memSnap{
 		live: b.cloneLive(), open: b.open, high: b.high, low: b.low, last: b.lastPrice,
 		volume: b.volume, turnover: b.turnover, count: b.tradeCount, had: b.hadTrades,
-		sessionHalt: b.sessionHalt, trip7: b.trip7, trip12: b.trip12,
-		halt12Until: b.halt12Until, coolingUntil: b.coolingUntil, tripDay: b.tripDay, tripSession: b.tripSession,
 	}
 }
 
@@ -606,9 +571,6 @@ func (e *Exchange) restore(b *book, s memSnap) {
 	b.open, b.high, b.low, b.lastPrice = s.open, s.high, s.low, s.last
 	b.volume, b.turnover, b.tradeCount, b.hadTrades = s.volume, s.turnover, s.count, s.had
 	b.state.Last = s.last
-	b.sessionHalt, b.trip7, b.trip12 = s.sessionHalt, s.trip7, s.trip12
-	b.halt12Until, b.coolingUntil = s.halt12Until, s.coolingUntil
-	b.tripDay, b.tripSession = s.tripDay, s.tripSession
 	if b.state.Phase == types.PhaseContinuous || b.state.Phase == types.PhaseBreak {
 		if err := b.loadKernel(); err != nil {
 			log.Printf("engine: rebuild %s book: %v", b.stock.Code, err)

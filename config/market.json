@@ -1,28 +1,28 @@
 {
-  "version": "m1",
-  "note": "交易规则（文档 2.1、2.4、4.1–4.4、5.3–5.5、8.7）。价格/金额为十进制字符串，时间为 Asia/Shanghai。",
+  "version": "m1-overnight",
+  "note": "交易时段默认北京时间 21:30–次日 04:30（可后台配置）；比赛中停牌，赛后 5 分钟复牌倒计时；涨跌停；已去掉盘中熔断。",
   "timezone": "Asia/Shanghai",
   "trading_days": "every_day",
   "sessions": {
-    "open_auction": ["09:15", "09:25"],
-    "continuous_am": ["09:30", "11:30"],
-    "continuous_pm": ["13:00", "14:57"],
-    "close_auction": ["14:57", "15:00"],
-    "result_session_close": "23:00",
+    "continuous": ["21:30", "04:30"],
     "auction_no_cancel_last_seconds": 60,
     "pre_match_halt_minutes": 60,
     "lopsided_pre_match_halt_minutes": 180,
     "settlement_deadline_minutes": 5,
-    "post_match_resume_minutes": 10,
+    "post_match_resume_minutes": 5,
     "player_event_halt_minutes": 30,
     "periodic_auction_minutes_grade_c": 30
   },
   "price_limits_pct": { "normal": 20, "new": 35, "st": 10, "new_days": 5 },
-  "breakers": [
-    { "pct": 7, "action": "cooling_auction", "seconds": 60 },
-    { "pct": 12, "action": "halt", "seconds": 300 },
-    { "pct": 20, "action": "halt_session" }
-  ],
+  "price_limits_daily_reset": true,
+  "resume_reprice": {
+    "win_pct": 2.0,
+    "loss_pct": -2.0,
+    "high_kda": 5.0,
+    "high_kda_pct": 1.5,
+    "low_kda": 1.5,
+    "low_kda_pct": -1.5
+  },
   "abnormal_turnover": { "window_seconds": 300, "pct_of_float_cap": 15 },
   "orders": {
     "tick_size": "0.01",

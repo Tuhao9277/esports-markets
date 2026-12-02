@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strconv"
 	"sync"
 	"testing"
@@ -93,6 +94,18 @@ func (f *fakeControl) NextMatch(context.Context, types.SymbolCode) (types.Match,
 func (f *fakeControl) LastSettlement(context.Context, types.SymbolCode) (types.SettlementSummary, bool, error) {
 	return f.settle, f.hasSettle, nil
 }
+func (f *fakeControl) MarketRules(context.Context) (types.MarketRules, error) {
+	return types.MarketRules{
+		Timezone: "Asia/Shanghai", ContinuousStart: "21:30", ContinuousEnd: "04:30",
+		PostMatchResumeMinutes: 5, PriceLimitsPct: map[string]int64{"normal": 20},
+	}, nil
+}
+func (f *fakeControl) SetMarketRules(_ context.Context, rules types.MarketRules) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	_ = rules
+	return nil
+}
 
 type fakeLedger struct {
 	accounts map[types.AccountID]types.Account
@@ -155,7 +168,7 @@ func testDeps(t *testing.T, admin bool) (ports.Deps, *fakeControl, *fakeLedger) 
 	t.Cleanup(func() { _ = db.Close() })
 	_, _ = db.Exec(`INSERT INTO accounts(id, nickname, kind, status, cash_cents, frozen_cents, created_ms)
 		VALUES('u_1','alice','user','active',10000,0,1)`)
-	cfgDir := "/tmp/esm-admin/config"
+	cfgDir := filepath.Join("..", "..", "..", "config")
 
 	ctrl := &fakeControl{
 		close: types.SessionClose{

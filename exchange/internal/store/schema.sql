@@ -91,7 +91,7 @@ CREATE TABLE IF NOT EXISTS reference_prices (    -- session；结算发布的每
   version         INTEGER NOT NULL,
   b               REAL NOT NULL,
   rp_cents        INTEGER NOT NULL,
-  source_kind     TEXT NOT NULL,                 -- settlement | daily_roll | listing | correction
+  source_kind     TEXT NOT NULL,                 -- settlement | daily_roll | listing | correction | resume_reprice
   match_id        TEXT NOT NULL DEFAULT '',
   params_version  TEXT NOT NULL,
   settlement_json TEXT NOT NULL DEFAULT '',      -- SettlementSummary
