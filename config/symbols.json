@@ -13,7 +13,12 @@
       "listing_baseline": "2019-02-25",
       "listing_baseline_source": "Leaguepedia ScoreboardPlayers：Bin (Chen Ze-Bin) 最早一局 LDL/2019 Season/Spring Season_Week 1_1_1，UTC 2019-02-25 03:54:00，北京时间同日 11:54。见 data/bin/clean/player_game_stats.csv 首行，以及 validation_report.json 的 listed_first_game_utc。",
       "source_ids": {
-        "leaguepedia_link": "Bin (Chen Ze-Bin)"
+        "leaguepedia_link": "Bin (Chen Ze-Bin)",
+        "lolesports_team_code": "BLG",
+        "lolesports_player_name": "Bin",
+        "lolesports_team_id": "99566404853854212",
+        "pandascore_team_name": "Bilibili Gaming",
+        "pandascore_player_id": null
       }
     }
   ]

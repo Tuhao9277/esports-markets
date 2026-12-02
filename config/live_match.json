@@ -1,0 +1,34 @@
+{
+  "note": "Live / in-progress match detection for halt & resume. Settlement polls a provider and PUTs /internal/v1/matches/{id}. Secrets stay in env (never required for CI).",
+  "default_provider": "lolesports",
+  "poll_interval_seconds": 30,
+  "providers": {
+    "lolesports": {
+      "enabled": true,
+      "base_url": "https://esports-api.lolesports.com/persisted/gw",
+      "livestats_base_url": "https://feed.lolesports.com/livestats/v1",
+      "api_key_env": "LOLESPORTS_API_KEY",
+      "api_key_default": "0TvQnueqKa5mxJntVWt0w4LpLfEkrV1Ta8rQBb9Z",
+      "locale": "en-US",
+      "min_interval_seconds": 2.0,
+      "user_agent": "esports-markets-live/0.1 (in-progress match poller; polite rate)",
+      "note": "Public key shipped in lolesports.com; unofficial. Prefer GRID commercial or PandaScore for production licensing."
+    },
+    "pandascore": {
+      "enabled": false,
+      "base_url": "https://api.pandascore.co",
+      "token_env": "PANDASCORE_TOKEN",
+      "min_interval_seconds": 2.0,
+      "user_agent": "esports-markets-live/0.1 (pandascore backup)",
+      "note": "Free Fixtures plan includes GET /lol/matches/running (1k req/h). Token required; skip in CI when unset. Betting/commercial use needs a paid plan from sales."
+    },
+    "mock": {
+      "enabled": true,
+      "note": "Deterministic fixture provider for unit tests; no network."
+    }
+  },
+  "league_ids": {
+    "lpl": "98767991314006698",
+    "lck": "98767991310872058"
+  }
+}

@@ -36,3 +36,4 @@ make web           # 安装前端依赖并构建；开发用 cd web && npm run d
 - 结算只发布 B 与 RP；交易所不接受其他改价手段。做市模块拿不到比赛数据。
 - 每个模块只改自己的目录。`contracts/`、`config/`、`exchange/pkg/`、`exchange/go.mod`、`exchange/cmd/` 的改动先提给协调者。
 - 数据来源：历史数据来自 Leaguepedia（CC BY-SA 3.0），展示处须注明出处。回填的模型 K 线必须标注“模拟数据”。
+- 进行中对局（停牌信号）：`settlement/esm_settlement/live.py`，配置 `config/live_match.json`；`python3 -m esm_settlement live-status`。默认 LoL Esports `getLive`（无需 CI secret）；PandaScore 为可选备用。说明见 `settlement/esm_settlement/sources.md`。
