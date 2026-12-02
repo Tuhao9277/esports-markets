@@ -37,16 +37,16 @@ func TestMarketMakerConfig(t *testing.T) {
 	if maxOrder != 500 {
 		t.Fatalf("max order = %d", maxOrder)
 	}
-	if cal.amStart != 9*time.Hour+30*time.Minute || cal.pmEnd != 14*time.Hour+57*time.Minute || cal.resultClose != 23*time.Hour {
-		t.Fatalf("session bounds am %s pm end %s result %s", cal.amStart, cal.pmEnd, cal.resultClose)
+	if !cal.overnight || cal.contStart != 21*time.Hour+30*time.Minute || cal.contEnd != 4*time.Hour+30*time.Minute {
+		t.Fatalf("overnight bounds start=%s end=%s overnight=%v", cal.contStart, cal.contEnd, cal.overnight)
 	}
 	if cal.limitPct(types.Stock{Status: types.StockST}) != 10 || cal.limitPct(types.Stock{LimitPct: 35}) != 35 {
 		t.Fatal("limit percents")
 	}
-	// 10:00 is 90 min before the lunch break; 117 min of the afternoon remain.
-	now := time.Date(2026, 11, 29, 10, 0, 0, 0, cal.loc)
+	// 22:00: 2h to midnight + 4.5h after = 6.5h left; total window = 7h.
+	now := time.Date(2026, 11, 29, 22, 0, 0, 0, cal.loc)
 	remain, total := cal.remaining(now, types.SessionMain, time.Time{})
-	if remain != 207*time.Minute || total != 237*time.Minute {
+	if remain != 390*time.Minute || total != 420*time.Minute {
 		t.Fatalf("remaining %s of %s", remain, total)
 	}
 }

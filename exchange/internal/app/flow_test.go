@@ -66,9 +66,9 @@ func TestRegisterBuyPositionReconcile(t *testing.T) {
 	}
 	t.Cleanup(func() { db.Close() })
 
-	// 2026-11-29 10:00 is inside the morning continuous session, and it is the
-	// trading day the backfill published.
-	when := time.Date(2026, 11, 29, 10, 0, 0, 0, clock.Shanghai)
+	// 2026-11-29 22:00 is inside the overnight continuous window (21:30–04:30),
+	// and it is the trading day the backfill published.
+	when := time.Date(2026, 11, 29, 22, 0, 0, 0, clock.Shanghai)
 	clk := clock.NewManual(when)
 	t.Setenv("ESM_INTERNAL_TOKEN", "test-internal")
 	application, err := Build(cfg, db, clk, t.TempDir(), "")

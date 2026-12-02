@@ -2,6 +2,18 @@
 
 契约、`config/`、`exchange/pkg/` 的每次改动记一条。只加不改：已有字段的含义不变。
 
+## 2026-12-02 #5（向后兼容）
+
+交易时段与风控修订（见 Project `docs/trading-rules-revision.md`）：
+
+- `config/market.json`：默认连续交易改为北京时间 **21:30–次日 04:30**（`sessions.continuous`）；`post_match_resume_minutes` 默认 **5**；去掉 `breakers`；保留并强调 `price_limits_pct`（涨跌停）；新增 `resume_reprice` 默认做市复牌定价策略。
+- `ports.SessionControl`：新增 `MarketRules` / `SetMarketRules`（可配置时段与涨跌停幅度）。
+- `types.SymbolState`：新增 `resume_countdown_sec`；新增停牌原因 `post_match_resume`；移除熔断原因 `breaker_12` / `breaker_20`（旧值不再产生）。
+- `types.Match`：新增可选 `winner`、`players[]`（注入赛果/KDA，供复牌定价钩子）。
+- `types.ReferencePrice.source.kind`：新增 `resume_reprice`。
+- Admin：`GET/PUT /admin/v1/market-rules`；`GET /admin/v1/symbols/{code}/status` 附带复牌倒计时与 market_rules。
+- 撮合引擎不再叠加盘中熔断；限价带仍由事前风控强制。
+
 ## 2026-11-29 #1（向后兼容）
 
 - `exchange/pkg/ports`：`Deps` 新增两个字段。

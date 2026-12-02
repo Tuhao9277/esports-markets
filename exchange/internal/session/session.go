@@ -77,7 +77,7 @@ func (m *Manager) Run(ctx context.Context) error {
 func (m *Manager) tick(ctx context.Context) error {
 	m.expireHalts(ctx)
 	now := m.clock.Now()
-	day := clock.TradingDay(now)
+	day := m.tradingDay(now)
 	prices := map[types.SymbolCode]types.Cents{}
 	allClosed := len(m.stocks) > 0
 	for code, stock := range m.stocks {
@@ -129,6 +129,14 @@ func (m *Manager) PublishRP(ctx context.Context, rp types.ReferencePrice) error 
 func (m *Manager) PublishRPs(ctx context.Context, items []types.ReferencePrice) error {
 	m.lock()
 	defer m.unlock()
+	if err := m.storeAndApplyRP(ctx, items); err != nil {
+		return err
+	}
+	return m.tick(ctx)
+}
+
+// storeAndApplyRP validates and persists RPs. Caller must hold m.mu.
+func (m *Manager) storeAndApplyRP(ctx context.Context, items []types.ReferencePrice) error {
 	if len(items) == 0 {
 		return invalid("没有要发布的参考价")
 	}
@@ -176,7 +184,7 @@ func (m *Manager) PublishRPs(ctx context.Context, items []types.ReferencePrice) 
 	for _, rp := range fresh {
 		m.publish(types.EventRP, rp.Symbol, rp)
 	}
-	return m.tick(ctx)
+	return nil
 }
 
 func (m *Manager) checkRP(ctx context.Context, rp types.ReferencePrice) (duplicate bool, err error) {
@@ -193,7 +201,7 @@ func (m *Manager) checkRP(ctx context.Context, rp types.ReferencePrice) (duplica
 		return false, invalid("交易日格式应为 YYYY-MM-DD")
 	}
 	switch rp.Source.Kind {
-	case "settlement", "daily_roll", "listing", "correction":
+	case "settlement", "daily_roll", "listing", "correction", "resume_reprice":
 	default:
 		return false, invalid("未知的参考价来源")
 	}
@@ -204,26 +212,38 @@ func (m *Manager) checkRP(ctx context.Context, rp types.ReferencePrice) (duplica
 		if have.Symbol != rp.Symbol || have.TradingDay != rp.TradingDay || have.Session != rp.Session || have.Source.Version != rp.Source.Version {
 			continue
 		}
+		if have.Source.Kind != rp.Source.Kind {
+			continue
+		}
+		if rp.Source.Kind == "resume_reprice" && have.Source.MatchID != rp.Source.MatchID {
+			continue
+		}
 		if sameRP(have, rp) {
 			return true, nil
 		}
 		return false, &ports.Error{Status: 409, Code: "conflict", Message: "同一版本的参考价内容不一致"}
 	}
-	var closed int
-	if err := m.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM session_closes WHERE symbol = ? AND trading_day = ? AND session = ?`,
-		string(rp.Symbol), rp.TradingDay, string(rp.Session)).Scan(&closed); err != nil {
-		return false, err
-	}
-	if closed > 0 {
-		return false, invalid("这个盘段已经收盘")
-	}
-	if st, ok := m.book.State(rp.Symbol); ok && st.TradingDay == rp.TradingDay && st.Session == rp.Session &&
-		(st.Phase == types.PhaseContinuous || st.Phase == types.PhaseAuction || st.Phase == types.PhaseBreak) {
-		return false, invalid("这个盘段已经开始，新的参考价从下一个盘段生效")
+	if rp.Source.Kind != "resume_reprice" {
+		var closed int
+		if err := m.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM session_closes WHERE symbol = ? AND trading_day = ? AND session = ?`,
+			string(rp.Symbol), rp.TradingDay, string(rp.Session)).Scan(&closed); err != nil {
+			return false, err
+		}
+		if closed > 0 {
+			return false, invalid("这个盘段已经收盘")
+		}
+		if st, ok := m.book.State(rp.Symbol); ok && st.TradingDay == rp.TradingDay && st.Session == rp.Session &&
+			(st.Phase == types.PhaseContinuous || st.Phase == types.PhaseAuction || st.Phase == types.PhaseBreak) {
+			return false, invalid("这个盘段已经开始，新的参考价从下一个盘段生效")
+		}
 	}
 	if prev, ok := m.latestAny(rp.Symbol); ok && prev.B > 0 {
-		if math.Abs(rp.B-prev.B)/prev.B > 0.20+1e-9 {
-			return false, invalid("价值中枢单日变动超过 ±20%")
+		limit := 0.20
+		if rp.Source.Kind == "resume_reprice" {
+			limit = 0.35
+		}
+		if math.Abs(rp.B-prev.B)/prev.B > limit+1e-9 {
+			return false, invalid("价值中枢单日变动超过允许幅度")
 		}
 	}
 	return false, nil
@@ -240,6 +260,7 @@ func (m *Manager) UpsertMatch(ctx context.Context, match types.Match) error {
 	if match.Status == "finished" && match.EndTime == 0 {
 		match.EndTime = m.now()
 	}
+	prev := m.matches[match.ID]
 	raw, err := json.Marshal(match)
 	if err != nil {
 		return err
@@ -252,7 +273,81 @@ func (m *Manager) UpsertMatch(ctx context.Context, match types.Match) error {
 	}
 	m.matches[match.ID] = match
 	m.publish(types.EventMatch, "", match)
+	if err := m.maybeRepriceOnFinishLocked(ctx, prev, match); err != nil {
+		return err
+	}
 	return m.tick(ctx)
+}
+
+func (m *Manager) MarketRules(ctx context.Context) (types.MarketRules, error) {
+	m.lock()
+	defer m.unlock()
+	return m.rulesLocked(), nil
+}
+
+func (m *Manager) SetMarketRules(ctx context.Context, rules types.MarketRules) error {
+	m.lock()
+	defer m.unlock()
+	if rules.ContinuousStart == "" || rules.ContinuousEnd == "" {
+		return invalid("continuous_start 与 continuous_end 必填（HH:MM）")
+	}
+	if _, err := config.ParseClock(rules.ContinuousStart); err != nil {
+		return invalid("continuous_start 格式应为 HH:MM")
+	}
+	if _, err := config.ParseClock(rules.ContinuousEnd); err != nil {
+		return invalid("continuous_end 格式应为 HH:MM")
+	}
+	if rules.PostMatchResumeMinutes < 0 {
+		return invalid("post_match_resume_minutes 不能为负")
+	}
+	if rules.PostMatchResumeMinutes == 0 {
+		rules.PostMatchResumeMinutes = 5
+	}
+	if rules.PriceLimitsPct == nil || rules.PriceLimitsPct["normal"] <= 0 {
+		return invalid("price_limits_pct.normal 必须大于 0")
+	}
+	if rules.Timezone == "" {
+		rules.Timezone = m.cfg.Timezone
+		if rules.Timezone == "" {
+			rules.Timezone = "Asia/Shanghai"
+		}
+	}
+	m.cfg.Timezone = rules.Timezone
+	m.cfg.Sessions.Continuous = [2]string{rules.ContinuousStart, rules.ContinuousEnd}
+	m.cfg.Sessions.PostMatchResumeMinutes = rules.PostMatchResumeMinutes
+	m.cfg.PriceLimitsPct = rules.PriceLimitsPct
+	m.cfg.PriceLimitsDailyReset = rules.PriceLimitsDailyReset
+	// Refresh limit pct on listed stocks when bands change.
+	for code, stock := range m.stocks {
+		stock.LimitPct = limitPct(m.cfg, stock.Status)
+		m.stocks[code] = stock
+		m.book.AddStock(stock)
+	}
+	return m.tick(ctx)
+}
+
+func (m *Manager) rulesLocked() types.MarketRules {
+	start, end := m.cfg.Sessions.Continuous[0], m.cfg.Sessions.Continuous[1]
+	mins := m.cfg.Sessions.PostMatchResumeMinutes
+	if mins <= 0 {
+		mins = 5
+	}
+	limits := map[string]int64{}
+	for k, v := range m.cfg.PriceLimitsPct {
+		limits[k] = v
+	}
+	tz := m.cfg.Timezone
+	if tz == "" {
+		tz = "Asia/Shanghai"
+	}
+	return types.MarketRules{
+		Timezone:               tz,
+		ContinuousStart:        start,
+		ContinuousEnd:          end,
+		PostMatchResumeMinutes: mins,
+		PriceLimitsPct:         limits,
+		PriceLimitsDailyReset:  m.cfg.PriceLimitsDailyReset,
+	}
 }
 
 func (m *Manager) Halt(ctx context.Context, scope string, symbol types.SymbolCode, reason types.HaltReason, detail string) (types.HaltEvent, error) {
@@ -603,7 +698,10 @@ func (m *Manager) latest(sym types.SymbolCode, day string, session types.Session
 	var best types.ReferencePrice
 	found := false
 	for _, rp := range m.rps {
-		if rp.Symbol == sym && rp.TradingDay == day && rp.Session == session && (!found || rp.Source.Version > best.Source.Version) {
+		if rp.Symbol != sym || rp.TradingDay != day || rp.Session != session {
+			continue
+		}
+		if !found || rp.PublishedAt > best.PublishedAt || (rp.PublishedAt == best.PublishedAt && rp.Source.Version > best.Source.Version) {
 			best, found = rp, true
 		}
 	}

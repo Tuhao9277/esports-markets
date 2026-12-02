@@ -89,9 +89,9 @@ func (p *params) quoteQty(status types.StockStatus) types.Qty {
 // for T−t (doc 5.3: 当日剩余交易时间占比). Offsets are from local midnight.
 type calendar struct {
 	loc                *time.Location
-	amStart, amEnd     time.Duration
-	pmStart, pmEnd     time.Duration
-	resultClose        time.Duration
+	contStart          time.Duration
+	contEnd            time.Duration
+	overnight          bool
 	auctionNoCancel    time.Duration
 	limitPctByStatus   map[string]int64
 	defaultLimitPctVal int64
@@ -124,25 +124,17 @@ func settingsFrom(m *config.Market) (*params, *calendar, types.Qty, error) {
 		maxOrder = 500
 	}
 
-	cal := &calendar{loc: loadLocation(m.Timezone), limitPctByStatus: m.PriceLimitsPct, defaultLimitPctVal: 20}
-	if v, ok := m.PriceLimitsPct["normal"]; ok && v > 0 {
+	mkt := config.NormalizeMarket(*m)
+	cal := &calendar{loc: loadLocation(mkt.Timezone), limitPctByStatus: mkt.PriceLimitsPct, defaultLimitPctVal: 20}
+	if v, ok := mkt.PriceLimitsPct["normal"]; ok && v > 0 {
 		cal.defaultLimitPctVal = v
 	}
-	var perr error
-	parse := func(s string) time.Duration {
-		d, err := parseClock(s)
-		if err != nil && perr == nil {
-			perr = err
-		}
-		return d
+	start, end, overnight, err := config.ContinuousWindow(mkt.Sessions)
+	if err != nil {
+		return nil, nil, 0, fmt.Errorf("market.json sessions: %w", err)
 	}
-	cal.amStart, cal.amEnd = parse(m.Sessions.ContinuousAM[0]), parse(m.Sessions.ContinuousAM[1])
-	cal.pmStart, cal.pmEnd = parse(m.Sessions.ContinuousPM[0]), parse(m.Sessions.ContinuousPM[1])
-	cal.resultClose = parse(m.Sessions.ResultSessionClose)
-	if perr != nil {
-		return nil, nil, 0, fmt.Errorf("market.json sessions: %w", perr)
-	}
-	cal.auctionNoCancel = time.Duration(m.Sessions.AuctionNoCancelLastSeconds) * time.Second
+	cal.contStart, cal.contEnd, cal.overnight = start, end, overnight
+	cal.auctionNoCancel = time.Duration(mkt.Sessions.AuctionNoCancelLastSeconds) * time.Second
 	return p, cal, maxOrder, nil
 }
 
@@ -177,29 +169,37 @@ func (c *calendar) limitPct(stock types.Stock) int64 {
 }
 
 // remaining returns how much continuous trading is left in the session and
-// how long the session's continuous trading is in total. For the result
-// session the start is not scheduled, so the caller passes when it first saw
-// the session open.
+// how long the session's continuous trading is in total.
 func (c *calendar) remaining(now time.Time, session types.SessionKind, sessionStart time.Time) (remain, total time.Duration) {
+	_ = session
+	_ = sessionStart
 	local := now.In(c.loc)
 	midnight := time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, c.loc)
 	at := local.Sub(midnight)
 
-	if session == types.SessionResult {
-		start := at
-		if !sessionStart.IsZero() {
-			start = sessionStart.In(c.loc).Sub(midnight)
+	if c.overnight {
+		// [contStart, 24h) ∪ [0, contEnd)
+		part1 := 24*time.Hour - c.contStart
+		part2 := c.contEnd
+		total = part1 + part2
+		switch {
+		case at >= c.contStart:
+			remain = (24*time.Hour - at) + c.contEnd
+		case at < c.contEnd:
+			remain = c.contEnd - at
+		default:
+			remain = 0
 		}
-		if start > at {
-			start = at
-		}
-		return clampDur(c.resultClose-at, 0, c.resultClose-start), maxDur(c.resultClose-start, 0)
+		return remain, total
 	}
-
-	am := c.amEnd - c.amStart
-	pm := c.pmEnd - c.pmStart
-	total = am + pm
-	remain = clampDur(c.amEnd-at, 0, am) + clampDur(c.pmEnd-at, 0, pm)
+	total = c.contEnd - c.contStart
+	if total < 0 {
+		total = 0
+	}
+	remain = clampDur(c.contEnd-at, 0, total)
+	if at < c.contStart {
+		remain = total
+	}
 	return remain, total
 }
 

@@ -11,14 +11,13 @@ export type OrderType = "limit" | "market";
 export type OrderStatus = "new" | "partially_filled" | "filled" | "canceled" | "rejected";
 export type Phase = "closed" | "auction" | "continuous" | "break" | "halted";
 export type SessionKind = "main" | "result";
-export type AuctionKind = "" | "open" | "close" | "post_match" | "cooling" | "periodic" | "ipo";
+export type AuctionKind = "" | "open" | "close" | "post_match" | "periodic" | "ipo";
 export type HaltReason =
   | ""
   | "pre_match"
   | "in_match"
+  | "post_match_resume"
   | "awaiting_settlement"
-  | "breaker_12"
-  | "breaker_20"
   | "data_delay"
   | "player_event"
   | "manual"
@@ -102,9 +101,19 @@ export interface SymbolState {
   last: Money;
   phase_ends_at: TS;
   resume_at: TS;
+  resume_countdown_sec?: number;
   match_id?: string;
   low_info: boolean;
   ts: TS;
+}
+
+export interface MarketRules {
+  timezone: string;
+  continuous_start: string;
+  continuous_end: string;
+  post_match_resume_minutes: number;
+  price_limits_pct: Record<string, number>;
+  price_limits_daily_reset: boolean;
 }
 
 export interface Ticker {
@@ -124,6 +133,16 @@ export interface Ticker {
   ts: TS;
 }
 
+export interface MatchPlayerStat {
+  symbol: string;
+  team?: string;
+  won?: boolean;
+  kills?: number;
+  deaths?: number;
+  assists?: number;
+  kda?: number;
+}
+
 export interface Match {
   id: string;
   league: string;
@@ -134,9 +153,11 @@ export interface Match {
   status: "scheduled" | "delayed" | "live" | "finished" | "canceled";
   team_a: string;
   team_b: string;
+  winner?: string;
   symbols: string[];
   p_series_a: number;
   score?: string;
+  players?: MatchPlayerStat[];
 }
 
 export interface SettlementSummary {

@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"sort"
 	"strconv"
-	"time"
 
 	"github.com/shopspring/decimal"
 
@@ -36,15 +35,8 @@ type book struct {
 	tradeCount                 int
 	hadTrades                  bool
 
-	// Breakers remember what already tripped so a print that stays outside
-	// the band does not halt the market on every trade. They reset when the
-	// session changes (a settlement starts a fresh band).
-	sessionHalt               bool
-	trip7, trip12             bool
-	halt12Until, coolingUntil time.Time
-	tripDay                   string
-	tripSession               types.SessionKind
-	haltRow                   int64
+	// haltRow tracks an engine-written halt_events row while PhaseHalted.
+	haltRow int64
 }
 
 func newBook(stock types.Stock) *book {
