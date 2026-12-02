@@ -34,7 +34,21 @@
 
 ### 没有的数据
 
-- 实时赛果（L1）：没有，只能延迟结算
+- 实时赛果（L1）：Leaguepedia 没有；进行中对局见下方 live 模块
 - CSD@15 / 15 分钟经济差
 - 官方积分榜历史快照（用赛果逐日重算代替）
 - 广播记分板核对（文档 8.6 的 L3 校验，记为 skipped）
+
+## 进行中对局（live halt 信号）
+
+| 项 | 内容 |
+|---|---|
+| 代码 | `esm_settlement/live.py` |
+| 配置 | `config/live_match.json`；选手映射在 `config/symbols.json` → `source_ids` |
+| 默认主源 | LoL Esports persisted API（`getLive`），无需 CI secret |
+| 备用 | PandaScore `GET /lol/matches/running`（需 `PANDASCORE_TOKEN`，缺省则跳过） |
+| 测试 | `MockLiveProvider` + `tests/test_live.py`（不碰网络） |
+| CLI | `python3 -m esm_settlement live-status [--provider lolesports\|pandascore\|mock]` |
+| 接入点 | 轮询结果经 `to_exchange_match` → `PUT /internal/v1/matches/{id}`（`live` / `finished`） |
+
+对比、ToS、延迟与商用路径见 Project store 文档 `docs/live-match-data-sources.md`。

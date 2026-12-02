@@ -523,6 +523,30 @@ paths:
       summary: 新建参数版本（记录操作人，旧版本不可改）
       responses:
         "200": { description: ok }
+  /admin/v1/market-rules:
+    get:
+      tags: [admin]
+      summary: 当前交易时段与涨跌停配置
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MarketRules" }
+    put:
+      tags: [admin]
+      summary: 更新可配置交易时段与涨跌停幅度
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MarketRules" }
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MarketRules" }
   /admin/v1/accounts/{id}/restrict:
     post:
       tags: [admin]
@@ -615,8 +639,8 @@ components:
         trading_day: { type: string }
         session: { $ref: "#/components/schemas/SessionKind" }
         phase: { $ref: "#/components/schemas/Phase" }
-        auction_kind: { type: string, enum: ["", open, close, post_match, cooling, periodic, ipo] }
-        halt_reason: { type: string, enum: ["", pre_match, in_match, awaiting_settlement, breaker_12, breaker_20, data_delay, player_event, manual, system, delisting] }
+        auction_kind: { type: string, enum: ["", open, close, post_match, periodic, ipo] }
+        halt_reason: { type: string, enum: ["", pre_match, in_match, post_match_resume, awaiting_settlement, data_delay, player_event, manual, system, delisting] }
         halt_detail: { type: string }
         b: { type: number, description: 价值中枢 }
         rp: { $ref: "#/components/schemas/Money" }
@@ -624,11 +648,24 @@ components:
         limit_down: { $ref: "#/components/schemas/Money" }
         prev_close: { $ref: "#/components/schemas/Money" }
         last: { $ref: "#/components/schemas/Money" }
+        resume_countdown_sec: { type: integer, description: 复牌倒计时剩余秒数；仅赛后停牌倒计时中有值 }
         phase_ends_at: { $ref: "#/components/schemas/TS" }
         resume_at: { $ref: "#/components/schemas/TS" }
         match_id: { type: string }
         low_info: { type: boolean, description: 下一场 p≥0.85 或 ≤0.15，需标注“结算贡献有限” }
         ts: { $ref: "#/components/schemas/TS" }
+    MarketRules:
+      type: object
+      properties:
+        timezone: { type: string, example: Asia/Shanghai }
+        continuous_start: { type: string, example: "21:30", description: HH:MM local }
+        continuous_end: { type: string, example: "04:30", description: HH:MM local; earlier than start means overnight }
+        post_match_resume_minutes: { type: integer, example: 5 }
+        price_limits_pct:
+          type: object
+          additionalProperties: { type: integer }
+          example: { normal: 20, new: 35, st: 10 }
+        price_limits_daily_reset: { type: boolean }
     SymbolView:
       type: object
       properties:

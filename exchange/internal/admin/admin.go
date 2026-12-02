@@ -55,6 +55,8 @@ func (s *Service) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /admin/v1/reference-prices", s.handlePublishRPs)
 	mux.HandleFunc("GET /admin/v1/symbols/{code}/close", s.handleClose)
 	mux.HandleFunc("GET /admin/v1/symbols/{code}/status", s.handleStatus)
+	mux.HandleFunc("GET /admin/v1/market-rules", s.handleGetMarketRules)
+	mux.HandleFunc("PUT /admin/v1/market-rules", s.handlePutMarketRules)
 }
 
 func (s *Service) Run(ctx context.Context) error {
@@ -420,11 +422,13 @@ func (s *Service) handleStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	closeInfo, closeErr := s.deps.Control.Close(ctx, code)
+	rules, _ := s.deps.Control.MarketRules(ctx)
 
 	out := map[string]any{
 		"symbol":           code,
 		"halts":            halts,
 		"reference_prices": rps,
+		"market_rules":     rules,
 	}
 	if hasMatch {
 		out["next_match"] = match
@@ -438,12 +442,60 @@ func (s *Service) handleStatus(w http.ResponseWriter, r *http.Request) {
 	if s.deps.Market != nil {
 		if st, ok := s.deps.Market.State(code); ok {
 			out["state"] = st
+			if st.ResumeCountdownSec > 0 {
+				out["resume_countdown_sec"] = st.ResumeCountdownSec
+				out["resume_at"] = st.ResumeAt
+			}
 		}
 		if stock, ok := s.deps.Market.Stock(code); ok {
 			out["stock"] = stock
 		}
 	}
 	writeJSON(w, 200, out)
+}
+
+func (s *Service) handleGetMarketRules(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.requireAdmin(w, r); !ok {
+		return
+	}
+	if s.deps.Control == nil {
+		writeErr(w, 503, "unavailable", "盘段控制未就绪")
+		return
+	}
+	rules, err := s.deps.Control.MarketRules(r.Context())
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, 200, rules)
+}
+
+func (s *Service) handlePutMarketRules(w http.ResponseWriter, r *http.Request) {
+	actor, ok := s.requireAdmin(w, r)
+	if !ok {
+		return
+	}
+	if s.deps.Control == nil {
+		writeErr(w, 503, "unavailable", "盘段控制未就绪")
+		return
+	}
+	var body types.MarketRules
+	if err := decode(r, &body); err != nil {
+		fail(w, err)
+		return
+	}
+	if err := s.deps.Control.SetMarketRules(r.Context(), body); err != nil {
+		fail(w, err)
+		return
+	}
+	detail, _ := json.Marshal(body)
+	_ = s.st.audit(r.Context(), actor, "market_rules.put", "*", string(detail), s.ts())
+	rules, err := s.deps.Control.MarketRules(r.Context())
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, 200, rules)
 }
 
 var _ ports.Module = (*Service)(nil)

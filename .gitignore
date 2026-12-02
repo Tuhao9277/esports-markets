@@ -2,6 +2,10 @@ node_modules/
 dist/
 exchange/bin/
 var/
+!exchange/var/
+!exchange/var/marketdata/
+!exchange/var/marketdata/backfill/
+!exchange/var/marketdata/backfill/README.md
 __pycache__/
 *.pyc
 .venv/

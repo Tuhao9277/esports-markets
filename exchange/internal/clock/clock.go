@@ -17,6 +17,24 @@ type Real struct{}
 func (Real) Now() time.Time                         { return time.Now().In(Shanghai) }
 func (Real) After(d time.Duration) <-chan time.Time { return time.After(d) }
 
+// Simulated is a wall clock shifted so Now() starts at anchor and then
+// advances with real elapsed time. Used by cmd/exchange -now for demos
+// outside the main continuous session.
+type Simulated struct {
+	anchor time.Time
+	wall   time.Time
+}
+
+func NewSimulated(anchor time.Time) Simulated {
+	return Simulated{anchor: anchor.In(Shanghai), wall: time.Now()}
+}
+
+func (s Simulated) Now() time.Time {
+	return s.anchor.Add(time.Since(s.wall)).In(Shanghai)
+}
+
+func (Simulated) After(d time.Duration) <-chan time.Time { return time.After(d) }
+
 // Manual only moves when Advance or Set is called.
 type Manual struct {
 	mu     sync.Mutex
@@ -72,5 +90,21 @@ func (m *Manual) Set(to time.Time) {
 	}
 }
 
-// TradingDay returns YYYY-MM-DD in exchange time.
+// TradingDay returns YYYY-MM-DD in exchange time (calendar date).
 func TradingDay(t time.Time) string { return t.In(Shanghai).Format("2006-01-02") }
+
+// SessionTradingDay returns the trading day for an overnight continuous
+// window. When the window crosses midnight, times before the close belong to
+// the previous calendar day's session (the day the window opened).
+func SessionTradingDay(t time.Time, open, close time.Duration) string {
+	local := t.In(Shanghai)
+	midnight := time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, Shanghai)
+	at := local.Sub(midnight)
+	if close <= open {
+		// Overnight: [open, 24h) U [0, close).
+		if at < close {
+			return midnight.AddDate(0, 0, -1).Format("2006-01-02")
+		}
+	}
+	return midnight.Format("2006-01-02")
+}

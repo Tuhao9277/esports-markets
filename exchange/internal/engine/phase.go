@@ -10,9 +10,7 @@ import (
 	"esm/exchange/pkg/types"
 )
 
-// reconcile moves the book to where the schedule and the breakers say it
-// should be. Breakers outrank a tradable schedule; a halt or a close coming
-// from the schedule outranks a breaker.
+// reconcile moves the book to where the schedule says it should be.
 func (e *Exchange) reconcile(ctx context.Context, b *book, next types.SymbolState) []types.Event {
 	if next.Symbol == "" {
 		return nil
@@ -49,49 +47,8 @@ func (e *Exchange) reconcile(ctx context.Context, b *book, next types.SymbolStat
 }
 
 func (e *Exchange) effective(b *book, now time.Time) types.SymbolState {
-	want := b.sched
-	sameSession := want.TradingDay == b.tripDay && want.Session == b.tripSession && b.tripDay != ""
-	if !sameSession {
-		return want
-	}
-	if b.sessionHalt {
-		return haltOf(want, types.HaltBreaker20, "本盘段成交触及 ±20%，不再交易", time.Time{})
-	}
-	if !b.halt12Until.IsZero() && now.Before(b.halt12Until) {
-		return haltOf(want, types.HaltBreaker12, "成交触及 ±12%，停牌 5 分钟", b.halt12Until)
-	}
-	if !b.halt12Until.IsZero() && !now.Before(b.halt12Until) {
-		// 复牌后重新计算冷静期起点 (doc 4.2).
-		b.halt12Until = time.Time{}
-		b.trip7 = false
-	}
-	if !b.coolingUntil.IsZero() && now.Before(b.coolingUntil) && want.Phase != types.PhaseHalted && want.Phase != types.PhaseClosed {
-		s := want
-		s.Phase = types.PhaseAuction
-		s.AuctionKind = types.AuctionCooling
-		s.HaltReason = ""
-		s.HaltDetail = "成交触及 ±7%，进入 1 分钟集合竞价"
-		s.PhaseEndsAt = types.TS(b.coolingUntil.UnixMilli())
-		return s
-	}
-	if !b.coolingUntil.IsZero() && !now.Before(b.coolingUntil) {
-		b.coolingUntil = time.Time{}
-	}
-	return want
-}
-
-func haltOf(base types.SymbolState, reason types.HaltReason, detail string, until time.Time) types.SymbolState {
-	s := base
-	s.Phase = types.PhaseHalted
-	s.AuctionKind = ""
-	s.HaltReason = reason
-	s.HaltDetail = detail
-	s.PhaseEndsAt = 0
-	if !until.IsZero() {
-		s.PhaseEndsAt = types.TS(until.UnixMilli())
-		s.ResumeAt = s.PhaseEndsAt
-	}
-	return s
+	_ = now
+	return b.sched
 }
 
 func sameState(a, c types.SymbolState) bool {
@@ -106,7 +63,6 @@ func sessionKey(s types.SymbolState) string { return s.TradingDay + "/" + string
 
 func (e *Exchange) transition(ctx context.Context, b *book, want types.SymbolState) []types.Event {
 	prev := b.state
-	now := e.clock.Now()
 	var evs []types.Event
 
 	naturalEnd := prev.Phase == types.PhaseAuction && prev.PhaseEndsAt > 0 && e.now() >= prev.PhaseEndsAt
@@ -129,10 +85,6 @@ func (e *Exchange) transition(ctx context.Context, b *book, want types.SymbolSta
 
 	keyChanged := prev.TradingDay != "" && sessionKey(prev) != sessionKey(want)
 	if keyChanged {
-		b.sessionHalt = false
-		b.trip7, b.trip12 = false, false
-		b.halt12Until, b.coolingUntil = time.Time{}, time.Time{}
-		b.tripDay, b.tripSession = "", ""
 		b.relist = nil
 	}
 
@@ -163,9 +115,6 @@ func (e *Exchange) transition(ctx context.Context, b *book, want types.SymbolSta
 	b.state = want
 	e.syncHaltRow(ctx, b, prev)
 
-	if b.breakerPending(now) {
-		return evs
-	}
 	if want.Phase == types.PhaseAuction && prev.Phase != types.PhaseAuction {
 		b.resetKernel()
 	}
@@ -438,72 +387,3 @@ func itoa(n uint64) string {
 	return string(buf[i:])
 }
 
-func (b *book) breakerPending(now time.Time) bool {
-	if b.sessionHalt {
-		return true
-	}
-	if !b.halt12Until.IsZero() && now.Before(b.halt12Until) {
-		return true
-	}
-	if !b.coolingUntil.IsZero() && now.Before(b.coolingUntil) {
-		return true
-	}
-	return false
-}
-
-func (e *Exchange) wouldTrip(b *book, price types.Cents) bool {
-	pct, ok := movePct(b.state.RP, price)
-	if !ok || b.sessionHalt {
-		return false
-	}
-	if pct >= e.opt.SessionPct {
-		return true
-	}
-	if pct >= e.opt.HaltPct && !b.trip12 {
-		return true
-	}
-	if pct >= e.opt.CoolingPct && !b.trip7 && b.halt12Until.IsZero() {
-		return true
-	}
-	return false
-}
-
-func (e *Exchange) notePrint(b *book, price types.Cents) {
-	pct, ok := movePct(b.state.RP, price)
-	if !ok {
-		return
-	}
-	now := e.clock.Now()
-	b.tripDay, b.tripSession = b.state.TradingDay, b.state.Session
-	switch {
-	case pct >= e.opt.SessionPct:
-		b.sessionHalt = true
-		b.coolingUntil = time.Time{}
-		b.halt12Until = time.Time{}
-	case pct >= e.opt.HaltPct && !b.trip12 && !b.sessionHalt:
-		b.trip12 = true
-		b.halt12Until = now.Add(e.opt.HaltFor)
-		b.coolingUntil = time.Time{}
-		b.trip7 = false
-	case pct >= e.opt.CoolingPct && !b.trip7 && b.halt12Until.IsZero() && !b.sessionHalt:
-		b.trip7 = true
-		b.coolingUntil = now.Add(e.opt.CoolingFor)
-	}
-	if pct < e.opt.CoolingPct {
-		b.trip7 = false
-	}
-	if pct < e.opt.HaltPct {
-		b.trip12 = false
-	}
-}
-
-func movePct(rp, price types.Cents) (int64, bool) {
-	if rp <= 0 || price <= 0 {
-		return 0, false
-	}
-	diff := int64(price - rp)
-	if diff < 0 {
-		diff = -diff
-	}
-	return diff * 100 / int64(rp), true
-}

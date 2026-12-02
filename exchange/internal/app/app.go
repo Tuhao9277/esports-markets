@@ -90,12 +90,16 @@ func Build(cfg *config.Config, db *sql.DB, clk ports.Clock, dataDir, webDir stri
 	}
 	gw := gateway.New(deps, cfg)
 	deps.Auth = gw
+	md := marketdata.New(deps)
+	// Social boards (and any later reader of ports.MarketData) need the live
+	// marketdata service, not a nil Deps.Data.
+	deps.Data = md
 	mmDeps := deps
 	mmDeps.MM = client
 
 	modules := []ports.Module{
 		gw,
-		marketdata.New(deps),
+		md,
 		mm.New(mmDeps),
 		alerts.New(deps),
 		social.New(deps),
@@ -140,22 +144,6 @@ func engineOptions(m config.Market) engine.Options {
 	opt := engine.Options{MarketOrderLevels: m.Orders.MarketOrderMaxLevels}
 	if m.Sessions.AuctionNoCancelLastSeconds > 0 {
 		opt.NoCancelLast = time.Duration(m.Sessions.AuctionNoCancelLastSeconds) * time.Second
-	}
-	for _, b := range m.Breakers {
-		switch b.Action {
-		case "cooling_auction":
-			opt.CoolingPct = b.Pct
-			if b.Seconds > 0 {
-				opt.CoolingFor = time.Duration(b.Seconds) * time.Second
-			}
-		case "halt":
-			opt.HaltPct = b.Pct
-			if b.Seconds > 0 {
-				opt.HaltFor = time.Duration(b.Seconds) * time.Second
-			}
-		case "halt_session":
-			opt.SessionPct = b.Pct
-		}
 	}
 	return opt
 }

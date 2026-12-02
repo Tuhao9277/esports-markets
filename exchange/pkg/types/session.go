@@ -5,8 +5,8 @@ package types
 type SessionKind string
 
 const (
-	SessionMain   SessionKind = "main"   // 09:15–15:00
-	SessionResult SessionKind = "result" // post-match +10 min – 23:00
+	SessionMain   SessionKind = "main"   // default overnight continuous (e.g. 21:30–04:30)
+	SessionResult SessionKind = "result" // optional settlement-driven session after a match
 )
 
 // Phase is what the matching engine is doing for a symbol right now.
@@ -24,10 +24,9 @@ type AuctionKind string
 
 const (
 	AuctionNone      AuctionKind = ""
-	AuctionOpen      AuctionKind = "open"       // 09:15–09:25
-	AuctionClose     AuctionKind = "close"      // 14:57–15:00
-	AuctionPostMatch AuctionKind = "post_match" // settlement published → +10 min after match end
-	AuctionCooling   AuctionKind = "cooling"    // 1 min after a ±7% print
+	AuctionOpen      AuctionKind = "open"
+	AuctionClose     AuctionKind = "close"
+	AuctionPostMatch AuctionKind = "post_match" // optional call auction while resume countdown runs
 	AuctionPeriodic  AuctionKind = "periodic"   // grade C: every 30 min
 	AuctionIPO       AuctionKind = "ipo"
 )
@@ -38,9 +37,8 @@ const (
 	HaltNone               HaltReason = ""
 	HaltPreMatch           HaltReason = "pre_match" // T−60 min (T−3 h when lopsided)
 	HaltInMatch            HaltReason = "in_match"
-	HaltAwaitingSettlement HaltReason = "awaiting_settlement" // match over, RP not yet published
-	HaltBreaker12          HaltReason = "breaker_12"          // 5 min
-	HaltBreaker20          HaltReason = "breaker_20"          // rest of the session
+	HaltPostMatchResume    HaltReason = "post_match_resume"   // match over; resume countdown running
+	HaltAwaitingSettlement HaltReason = "awaiting_settlement" // legacy alias kept for older clients
 	HaltDataDelay          HaltReason = "data_delay"          // market-wide
 	HaltPlayerEvent        HaltReason = "player_event"        // injury, ban, transfer: 30 min
 	HaltManual             HaltReason = "manual"
@@ -104,11 +102,24 @@ type SymbolState struct {
 	PhaseEndsAt TS `json:"phase_ends_at"`
 	// ResumeAt is the expected resume time shown to users while halted; 0 if unknown.
 	ResumeAt TS `json:"resume_at"`
+	// ResumeCountdownSec is seconds until ResumeAt (ceil). Present while a
+	// post-match resume countdown is running; 0 otherwise.
+	ResumeCountdownSec int `json:"resume_countdown_sec,omitempty"`
 	// MatchID is set while the halt is tied to a match.
 	MatchID string `json:"match_id,omitempty"`
 	// LowInfo is true when the upcoming match has p ≥ 0.85 or ≤ 0.15 (doc 3.3).
 	LowInfo bool `json:"low_info"`
 	TS      TS   `json:"ts"`
+}
+
+// MarketRules is the admin-visible subset of trading hours and limit bands.
+type MarketRules struct {
+	Timezone              string           `json:"timezone"`
+	ContinuousStart       string           `json:"continuous_start"` // HH:MM
+	ContinuousEnd         string           `json:"continuous_end"`   // HH:MM
+	PostMatchResumeMinutes int             `json:"post_match_resume_minutes"`
+	PriceLimitsPct        map[string]int64 `json:"price_limits_pct"`
+	PriceLimitsDailyReset bool             `json:"price_limits_daily_reset"`
 }
 
 // ReferencePrice is what settlement publishes and the only thing the engine
@@ -179,9 +190,25 @@ type Match struct {
 	Status    string       `json:"status"`   // scheduled | delayed | live | finished | canceled
 	TeamA     string       `json:"team_a"`
 	TeamB     string       `json:"team_b"`
-	Symbols   []SymbolCode `json:"symbols"`    // listed players of both teams
-	PSeriesA  float64      `json:"p_series_a"` // pre-match expectation for team A; 0 if not computed
+	Winner    string       `json:"winner,omitempty"` // team name when known
+	Symbols   []SymbolCode `json:"symbols"`          // listed players of both teams
+	PSeriesA  float64      `json:"p_series_a"`       // pre-match expectation for team A; 0 if not computed
 	Score     string       `json:"score,omitempty"`
+	// Players carries injected per-player outcomes (KDA, win/loss) used by the
+	// post-match resume reprice hook. Live feed research is out of scope;
+	// callers may stub or omit fields.
+	Players []MatchPlayerStat `json:"players,omitempty"`
+}
+
+// MatchPlayerStat is the public match outcome for one listed symbol.
+type MatchPlayerStat struct {
+	Symbol  SymbolCode `json:"symbol"`
+	Team    string     `json:"team,omitempty"`
+	Won     *bool      `json:"won,omitempty"`
+	Kills   int        `json:"kills,omitempty"`
+	Deaths  int        `json:"deaths,omitempty"`
+	Assists int        `json:"assists,omitempty"`
+	KDA     float64    `json:"kda,omitempty"` // (K+A)/max(D,1); 0 means derive from K/D/A
 }
 
 // HaltEvent is the audit record of one halt (table halt_events).
