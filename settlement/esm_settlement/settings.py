@@ -63,3 +63,9 @@ TIMEZONE_OFFSET_HOURS = 8  # Asia/Shanghai, no DST
 MAIN_RP_DEADLINE = (9, 15)
 RESULT_SESSION_CLOSE = (23, 0)
 POST_MATCH_RESUME_MINUTES = 10
+
+# --- live / in-progress match detection --------------------------------------
+# See config/live_match.json and docs in the Project store:
+# live-match-data-sources.md. Default provider needs no secret (public site key).
+LIVE_DEFAULT_PROVIDER = "lolesports"
+LIVE_POLL_INTERVAL_SECONDS = 30
