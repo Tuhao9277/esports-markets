@@ -1,0 +1,28 @@
+{
+  "name": "esports-markets",
+  "private": true,
+  "packageManager": "npm@10.9.9",
+  "workspaces": [
+    "web",
+    "exchange",
+    "settlement"
+  ],
+  "scripts": {
+    "dev": "turbo run dev --filter=@esm/web --filter=@esm/exchange",
+    "dev:web": "turbo run dev --filter=@esm/web",
+    "dev:exchange": "turbo run dev --filter=@esm/exchange",
+    "dev:settlement": "turbo run dev --filter=@esm/settlement",
+    "dev:all": "turbo run dev --filter=@esm/web --filter=@esm/exchange --filter=@esm/settlement",
+    "build": "turbo run build",
+    "build:web": "turbo run build --filter=@esm/web",
+    "build:exchange": "turbo run build --filter=@esm/exchange",
+    "test": "turbo run test",
+    "typecheck": "turbo run typecheck --filter=@esm/web"
+  },
+  "devDependencies": {
+    "turbo": "^2.5.4"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "name": "@esm/settlement",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Python settlement orchestration stubs for Turborepo (not an npm library).",
+  "scripts": {
+    "dev": "python3 -m esm_settlement serve",
+    "serve": "python3 -m esm_settlement serve",
+    "test": "python3 -m unittest discover -s tests"
+  }
+}

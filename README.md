@@ -18,16 +18,50 @@
 `exchange/` 内部：`pkg/types`（领域类型，契约的 Go 镜像）、`pkg/ports`（模块间接口）、`internal/<模块>`、
 `cmd/exchange`（开发档单进程入口）、`third_party/orderbook`（MIT，撮合订单簿内核，来源见该目录 `SOURCE.md`）。
 
-## 运行与测试
+根目录用 **npm workspaces + Turborepo** 管 JS 包与统一启动；Go / Python 通过各自目录里的薄 `package.json` 脚本接入 turbo（壳出 `go` / `python3`），源码布局不变。
+
+## 本地启动（Turborepo）
+
+需要 Node 22+、Go 1.22+、Python 3.12+。Go 依赖固定在 `exchange/go.mod`，构建时设 `GOTOOLCHAIN=local`。
 
 ```bash
-make test          # Go vet + 单元测试，Python 公式测试（含需求文档 3.3、3.9 的算例）
-make run           # 起交易所 :8080，curl localhost:8080/healthz
-make web           # 安装前端依赖并构建；开发用 cd web && npm run dev（:5173，代理到 :8080）
+npm install                 # 装根依赖（turbo）+ web workspace
+
+npm run dev                 # 同时起 exchange :8080 + web :5173
+npm run dev:web             # 仅前端（Vite，代理到 :8080）
+npm run dev:exchange        # 仅交易所
+npm run dev:settlement      # 仅结算 data-api :8090
+npm run dev:all             # web + exchange + settlement
+
+npm run build               # turbo：web dist + exchange 二进制
+npm test                    # turbo：Go / Python / web 测试
 ```
 
-需要 Go 1.22+、Python 3.12+、Node 22+。Go 依赖固定在 `exchange/go.mod`，构建时设 `GOTOOLCHAIN=local`
-以免自动下载更新的工具链。
+等价过滤写法：`npx turbo run dev --filter=@esm/web --filter=@esm/exchange`。
+
+未设 `ESM_INTERNAL_TOKEN` 时内部令牌默认为 `dev-internal`。可选盘外联调：在 `dev:exchange` 前 export 或给 `go run` 加 `-now "…"`（见 `exchange/cmd/exchange`）。
+
+## Makefile / 单包命令
+
+```bash
+make test          # Go vet + 单元测试，Python 公式测试
+make run           # 起交易所 :8080，curl localhost:8080/healthz
+make web           # 安装前端依赖并构建；开发也可用 npm run dev:web
+```
+
+`cd web && npm run dev`、`cd exchange && GOTOOLCHAIN=local go run ./cmd/exchange …` 仍然可用。
+
+## Docker
+
+仓库根目录 `docker-compose.yml`（交易所必选，前端用 profile `web`）保持可用：
+
+```bash
+docker compose up --build exchange
+ESM_NOW=2026-11-29T10:00:00+08:00 docker compose up --build exchange
+docker compose --profile web up --build
+```
+
+等价 Makefile（若已合入）：`make docker-up` / `make docker-up-web`。
 
 ## 约定
 
