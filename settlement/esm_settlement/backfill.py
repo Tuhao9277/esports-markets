@@ -26,6 +26,7 @@ from .events import (
     titles_from_raw,
     write_events,
 )
+from .ohlc_beautify import beautify_value_days
 from .params import load_json, load_params
 from .pipeline import Context, ValueEngine, compute_series, money, summary_of
 from .store import SettlementStore
@@ -299,6 +300,9 @@ def run_backfill(scope_dir: Path, code: str, as_of: str) -> dict:
             record["published_at"] = None
 
     write_events(Path(scope_dir) / "events", all_events)
+
+    # Soften gap opens / stick OHLC into more natural candles; closes stay put.
+    value_days = beautify_value_days(value_days)
 
     last = value_days[-1]
     listing_rp = last["rp_main"] if last["rp_result"] is None else last["rp_result"]
