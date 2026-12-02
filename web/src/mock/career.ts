@@ -242,23 +242,41 @@ export function careerBars(endMs: number): CareerBar[] {
   let price = 100;
   let anchor = 100;
   for (let time = start; time <= end; time += DAY) {
-    const open = price;
+    // Continuous open (= prior close): no overnight gap opens. Shape lives in the body/wicks.
+    let open = price;
+    const shock = shocks.get(time) ?? 0;
     if (time !== start) {
-      const noise = gaussian(rng) * 0.0045;
+      // Quieter drift on non-event days; event days still take the full shock path.
+      const noise = gaussian(rng) * (shock === 0 ? 0.0022 : 0.0035);
       const pull = (0.02 * (anchor - price)) / price;
-      price *= 1 + noise + pull + (shocks.get(time) ?? 0);
+      price *= 1 + noise + pull + shock;
       if (price < 20) price = 20;
     }
     if (anchorOn.has(time)) anchor = price;
+
+    // Uneventful days: lean into dojis / small bodies so quiet stretches look natural.
+    const quiet = shock === 0 && Math.abs(price - open) / Math.max(open, 1e-9) < 0.006;
+    if (quiet && rng() < 0.48) {
+      open = price * (1 + (rng() - 0.5) * 0.0016);
+    }
+
     const bodyHi = Math.max(open, price);
     const bodyLo = Math.min(open, price);
-    const upWick = Math.abs(gaussian(rng)) * 0.003;
-    const downWick = Math.abs(gaussian(rng)) * 0.003;
+    const wickScale = shock === 0 ? 0.0022 : 0.0035;
+    let high = bodyHi * (1 + Math.abs(gaussian(rng)) * wickScale);
+    let low = bodyLo * (1 - Math.abs(gaussian(rng)) * wickScale);
+    // Cap exaggerated high–low extremes; never shrink below the body.
+    const maxRange = Math.max(Math.abs(price - open) * 1.8, open * (shock === 0 ? 0.012 : 0.04));
+    if (high - low > maxRange) {
+      const mid = (high + low) / 2;
+      high = Math.max(bodyHi, mid + maxRange / 2);
+      low = Math.min(bodyLo, mid - maxRange / 2);
+    }
     bars.push({
       time,
       open: toCents(open),
-      high: toCents(bodyHi * (1 + upWick)),
-      low: toCents(bodyLo * (1 - downWick)),
+      high: toCents(high),
+      low: toCents(Math.max(low, 0.01)),
       close: toCents(price),
     });
   }
