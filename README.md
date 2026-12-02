@@ -1,7 +1,7 @@
 # esports-markets
 
 电竞选手虚拟股模拟交易平台。需求见 `docs/requirements-and-tech-plan.md`，实施计划见 `docs/system-plan.md`，
-公式口径与待决问题见 `docs/bin-requirements-analysis.md`（三者都在 Project store 的 `docs/` 下）。
+公式口径与待决问题见 `docs/bin-requirements-analysis.md`。
 
 当前状态：**核心链路可运行**。撮合、盘段、风控、账务和网关已经接上，`cmd/exchange` 会把它装进一个进程。用内部接口上市之后，可以注册、下单、查持仓并对账。行情、做市报价、异动、社区、流动性和后台仍由各自的模块实现。
 
@@ -14,20 +14,99 @@
 | `exchange/` | Go 1.22 | 交易所：撮合、盘段与停牌、风控、账务、网关、行情、做市、异动、社区、流动性、后台 |
 | `settlement/` | Python 3.12 | 数据采集、校验、结算、B/RP 发布、数据接口 |
 | `web/` | TypeScript + React + Vite | 用户端与后台页面，图表用 lightweight-charts |
+| `examples/` | JSON | 联调用样例（如 BIN 上市请求体） |
 
 `exchange/` 内部：`pkg/types`（领域类型，契约的 Go 镜像）、`pkg/ports`（模块间接口）、`internal/<模块>`、
 `cmd/exchange`（开发档单进程入口）、`third_party/orderbook`（MIT，撮合订单簿内核，来源见该目录 `SOURCE.md`）。
 
-## 运行与测试
+## 本地启动交易所
+
+需要 Go 1.22+（构建时设 `GOTOOLCHAIN=local`）、可选 Node 22+（前端）。
 
 ```bash
-make test          # Go vet + 单元测试，Python 公式测试（含需求文档 3.3、3.9 的算例）
-make run           # 起交易所 :8080，curl localhost:8080/healthz
-make web           # 安装前端依赖并构建；开发用 cd web && npm run dev（:5173，代理到 :8080）
+# 1) 编译
+make build
+# 等价：cd exchange && GOTOOLCHAIN=local go build -o bin/exchange ./cmd/exchange
+
+# 2) 启动（默认墙钟 Asia/Shanghai；数据目录 ./var，配置 ../config）
+cd exchange
+ESM_INTERNAL_TOKEN=dev-internal ./bin/exchange \
+  -addr :8080 \
+  -config ../config \
+  -data ./var \
+  -web ""
+
+# 盘外联调：把交易所时钟锚到上午连续竞价（随后随墙钟推进）
+ESM_INTERNAL_TOKEN=dev-internal ./bin/exchange \
+  -addr :8080 -config ../config -data ./var -web "" \
+  -now "2026-11-29T10:00:00+08:00"
+
+# 或用 Makefile（无 -now；未设 ESM_INTERNAL_TOKEN 时内部令牌默认为 dev-internal）
+make run   # :8080，curl localhost:8080/healthz
 ```
 
-需要 Go 1.22+、Python 3.12+、Node 22+。Go 依赖固定在 `exchange/go.mod`，构建时设 `GOTOOLCHAIN=local`
-以免自动下载更新的工具链。
+关键参数 / 环境变量：
+
+| 项 | 说明 |
+|---|---|
+| `-addr` | 监听地址，默认 `:8080` |
+| `-config` | 共享配置目录，默认 `../config` |
+| `-data` | SQLite 与模块文件目录，默认 `./var`（库文件 `exchange.db`） |
+| `-web` | 静态前端目录；空或不存在则不挂载 |
+| `-now` | 可选 RFC3339 模拟时钟起点（如 `2026-11-29T10:00:00+08:00`） |
+| `ESM_INTERNAL_TOKEN` | 内部 API 令牌；未设时默认 `dev-internal` |
+| `ESM_DATA_API` | 结算 data-api 地址，默认 `http://127.0.0.1:8090`（网关反代 `/api/v1/data/`） |
+| `ESM_ADMIN_TOKEN` | 后台令牌（可选） |
+
+可选：把日 K 回填 JSON 放到 `exchange/var/marketdata/backfill/*.json`，进程启动时会导入为模拟 1d K 线。
+
+上市 BIN（示例请求体在 `examples/listing-bin.json`）：
+
+```bash
+curl -X POST http://127.0.0.1:8080/internal/v1/listings \
+  -H "Content-Type: application/json" \
+  -H "X-Internal-Token: dev-internal" \
+  --data-binary @examples/listing-bin.json
+```
+
+前端（连真实后端，不要用 `dev:mock`）：
+
+```bash
+cd web && npm install && npm run dev   # :5173，代理到 :8080
+```
+
+其它：`make test`（Go + Python 公式）、`make web`（前端生产构建）。结算侧见 `settlement/README.md`。
+
+## Docker
+
+仓库根目录提供 `docker-compose.yml`：交易所必选，前端用 profile `web`。
+
+```bash
+# 只起交易所（映射 8080）
+docker compose up --build exchange
+
+# 盘外演示：模拟上午连续竞价
+ESM_NOW=2026-11-29T10:00:00+08:00 docker compose up --build exchange
+
+# 交易所 + 前端（前端映射 5173→nginx:80，反代到 exchange）
+docker compose --profile web up --build
+```
+
+等价 Makefile：`make docker-up` / `make docker-up-web`。
+
+容器内默认：`ESM_INTERNAL_TOKEN=dev-internal`，数据卷 `exchange-data` → `/app/var`。上市命令与本地相同（对宿主机 `localhost:8080`）。日 K 回填可挂载：
+
+```yaml
+# 在 compose 的 exchange.volumes 中取消注释并改路径，例如：
+# - ./data/bin/settlement/value_days.json:/app/var/marketdata/backfill/bin_value_days.json:ro
+```
+
+单独构建镜像：
+
+```bash
+docker build -f exchange/Dockerfile -t esm-exchange:local .
+docker build -f web/Dockerfile -t esm-web:local .
+```
 
 ## 约定
 

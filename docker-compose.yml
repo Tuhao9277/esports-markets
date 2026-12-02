@@ -1,0 +1,49 @@
+# Exchange (+ optional web). From repo root:
+#   docker compose up --build exchange
+#   docker compose --profile web up --build
+#
+# Optional demo clock (Asia/Shanghai continuous session):
+#   ESM_NOW=2026-11-29T10:00:00+08:00 docker compose up --build exchange
+
+services:
+  exchange:
+    build:
+      context: .
+      dockerfile: exchange/Dockerfile
+    image: esm-exchange:local
+    ports:
+      - "8080:8080"
+    environment:
+      ESM_INTERNAL_TOKEN: ${ESM_INTERNAL_TOKEN:-dev-internal}
+      ESM_DATA_API: ${ESM_DATA_API:-http://127.0.0.1:8090}
+      ESM_ADDR: ":8080"
+      ESM_CONFIG: /app/config
+      ESM_DATA: /app/var
+      ESM_WEB: ""
+      # Empty = wall clock. Set RFC3339 to force a trading session for demos.
+      ESM_NOW: ${ESM_NOW:-}
+    volumes:
+      - exchange-data:/app/var
+      # Optional: mount ValueDay JSON for simulated 1d klines on startup
+      # - ./path/to/bin_value_days.json:/app/var/marketdata/backfill/bin_value_days.json:ro
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+
+  web:
+    profiles: ["web"]
+    build:
+      context: .
+      dockerfile: web/Dockerfile
+    image: esm-web:local
+    ports:
+      - "5173:80"
+    depends_on:
+      exchange:
+        condition: service_healthy
+
+volumes:
+  exchange-data:

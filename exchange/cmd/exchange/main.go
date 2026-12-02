@@ -17,6 +17,7 @@ import (
 	"esm/exchange/internal/clock"
 	"esm/exchange/internal/config"
 	"esm/exchange/internal/store"
+	"esm/exchange/pkg/ports"
 )
 
 func main() {
@@ -24,6 +25,7 @@ func main() {
 	configDir := flag.String("config", "../config", "path to the shared config directory")
 	dataDir := flag.String("data", "./var", "directory for the database and module files")
 	webDir := flag.String("web", "../web/dist", "built web assets; skipped when the directory is missing")
+	nowFlag := flag.String("now", "", "optional simulated exchange time (RFC3339), e.g. 2026-11-29T10:00:00+08:00; advances with wall clock")
 	flag.Parse()
 
 	cfg, err := config.Load(*configDir)
@@ -39,7 +41,17 @@ func main() {
 	}
 	defer db.Close()
 
-	application, err := app.Build(cfg, db, clock.Real{}, *dataDir, *webDir)
+	var clk ports.Clock = clock.Real{}
+	if *nowFlag != "" {
+		anchor, err := time.Parse(time.RFC3339, *nowFlag)
+		if err != nil {
+			log.Fatalf("now: %v", err)
+		}
+		clk = clock.NewSimulated(anchor)
+		log.Printf("using simulated clock starting at %s (Asia/Shanghai)", anchor.In(clock.Shanghai).Format(time.RFC3339))
+	}
+
+	application, err := app.Build(cfg, db, clk, *dataDir, *webDir)
 	if err != nil {
 		log.Fatalf("build: %v", err)
 	}

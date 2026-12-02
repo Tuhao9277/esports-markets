@@ -90,12 +90,16 @@ func Build(cfg *config.Config, db *sql.DB, clk ports.Clock, dataDir, webDir stri
 	}
 	gw := gateway.New(deps, cfg)
 	deps.Auth = gw
+	md := marketdata.New(deps)
+	// Social boards (and any later reader of ports.MarketData) need the live
+	// marketdata service, not a nil Deps.Data.
+	deps.Data = md
 	mmDeps := deps
 	mmDeps.MM = client
 
 	modules := []ports.Module{
 		gw,
-		marketdata.New(deps),
+		md,
 		mm.New(mmDeps),
 		alerts.New(deps),
 		social.New(deps),

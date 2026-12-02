@@ -1,0 +1,52 @@
+{
+ "stock": {
+  "code": "100001",
+  "name": "BIN",
+  "game": "lol",
+  "region": "LPL",
+  "team": "Bilibili Gaming",
+  "team_short": "BLG",
+  "position": "top",
+  "status": "normal",
+  "listed_on": "2026-11-29",
+  "total_supply": 10000,
+  "float_shares": 6000,
+  "mm_inventory": 4000,
+  "ipo_price": "100.00",
+  "tick_size": "0.01",
+  "max_order_qty": 500,
+  "position_cap": 900,
+  "limit_pct": 20,
+  "grade": ""
+ },
+ "initial": {
+  "symbol": "100001",
+  "trading_day": "2026-11-29",
+  "session": "main",
+  "b": 191.79705456242408,
+  "rp": "193.06",
+  "source": {
+   "kind": "listing",
+   "version": 1
+  },
+  "params_version": "v1",
+  "published_at": null
+ },
+ "prev_close": "193.06",
+ "basis": {
+  "listing_baseline": "2019-02-25",
+  "listing_baseline_rule": "debut_day",
+  "config_listing_baseline_was": "2026-01-14",
+  "as_of": "2026-11-29",
+  "b_open_baseline": 100.0,
+  "b_close": 191.79705456242408,
+  "rp": 193.06,
+  "model_close": 193.06,
+  "last_match_day": "2026-11-15",
+  "settlements": 428,
+  "value_days": 2835,
+  "events": 188,
+  "simulated": true,
+  "note": "Debut-day IPO at 100; formula day + event shocks. Model P path; not exchange closes."
+ }
+}

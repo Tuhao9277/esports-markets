@@ -17,6 +17,24 @@ type Real struct{}
 func (Real) Now() time.Time                         { return time.Now().In(Shanghai) }
 func (Real) After(d time.Duration) <-chan time.Time { return time.After(d) }
 
+// Simulated is a wall clock shifted so Now() starts at anchor and then
+// advances with real elapsed time. Used by cmd/exchange -now for demos
+// outside the main continuous session.
+type Simulated struct {
+	anchor time.Time
+	wall   time.Time
+}
+
+func NewSimulated(anchor time.Time) Simulated {
+	return Simulated{anchor: anchor.In(Shanghai), wall: time.Now()}
+}
+
+func (s Simulated) Now() time.Time {
+	return s.anchor.Add(time.Since(s.wall)).In(Shanghai)
+}
+
+func (Simulated) After(d time.Duration) <-chan time.Time { return time.After(d) }
+
 // Manual only moves when Advance or Set is called.
 type Manual struct {
 	mu     sync.Mutex
