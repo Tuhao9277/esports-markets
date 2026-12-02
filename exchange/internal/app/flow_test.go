@@ -21,15 +21,31 @@ import (
 )
 
 // Prices in this test are read from the settlement backfill
-// (data/bin/settlement/listing.json). That file is the debut-day model path
-// (baseline 2019-02-25, as of 2026-11-29), not an exchange close and not a
-// number invented here. If the file is missing or still on the old baseline,
-// the test stops instead of substituting a price.
+// (data/bin/settlement/listing.json, also shipped as config/listings/bin.json).
+// That file is the debut-day model path (baseline 2019-02-25, as of
+// 2026-11-29), not an exchange close and not a number invented here. If the
+// file is missing or still on the old baseline, the test stops instead of
+// substituting a price.
 func TestRegisterBuyPositionReconcile(t *testing.T) {
-	listingPath := "/cursor/stores/bc-78e8a4c6-9b5b-4b3f-870d-cdadc360f8ca/data/bin/settlement/listing.json"
-	raw, err := os.ReadFile(listingPath)
-	if err != nil {
-		t.Fatalf("BIN listing file is not available (%s): %v. The real listing waits on the settlement backfill; this test will not invent a price.", listingPath, err)
+	candidates := []string{
+		filepath.Join("..", "..", "..", "data", "bin", "settlement", "listing.json"),
+		filepath.Join("..", "..", "..", "config", "listings", "bin.json"),
+		filepath.Join("..", "..", "..", "examples", "listing-bin.json"),
+	}
+	var (
+		listingPath string
+		raw         []byte
+		err         error
+	)
+	for _, p := range candidates {
+		raw, err = os.ReadFile(p)
+		if err == nil {
+			listingPath = p
+			break
+		}
+	}
+	if listingPath == "" {
+		t.Fatalf("BIN listing file is not available (tried %v): %v. The real listing waits on the settlement backfill; this test will not invent a price.", candidates, err)
 	}
 	var listed struct {
 		Initial struct {
